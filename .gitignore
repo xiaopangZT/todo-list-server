@@ -1,0 +1,7 @@
+# real configuration (the example file is committed)
+.env
+!.env.example
+
+# build output
+/backend/bin/
+**/node_modules/

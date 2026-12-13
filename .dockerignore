@@ -1,0 +1,8 @@
+.git
+.scratch
+docs
+.env
+.env.*
+!.env.example
+**/node_modules
+backend/**/*_test.go
