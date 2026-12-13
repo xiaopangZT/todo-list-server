@@ -221,7 +221,9 @@ type Server struct {
 	URL    string
 	Logs   *LogBuffer
 	Client *http.Client
-	stop   func()
+	// Clock is the application's clock: advance it instead of waiting.
+	Clock *Clock
+	stop  func()
 }
 
 // Stop shuts the application down (the database keeps its data).
@@ -242,7 +244,8 @@ func StartApp(t *testing.T, db Database) *Server {
 func TryStartApp(cfg config.Config) (*Server, error) {
 	logs := &LogBuffer{}
 	logger := slog.New(slog.NewTextHandler(logs, nil))
-	a, err := app.New(context.Background(), cfg, logger)
+	clock := NewClock()
+	a, err := app.New(context.Background(), cfg, logger, app.WithClock(clock.Now))
 	if err != nil {
 		return nil, err
 	}
@@ -252,6 +255,7 @@ func TryStartApp(cfg config.Config) (*Server, error) {
 		URL:    ts.URL,
 		Logs:   logs,
 		Client: ts.Client(),
+		Clock:  clock,
 		stop: func() {
 			once.Do(func() {
 				ts.Close()
@@ -259,4 +263,17 @@ func TryStartApp(cfg config.Config) (*Server, error) {
 			})
 		},
 	}, nil
+}
+
+// StartAppWithConfig is StartApp with an adjusted configuration, e.g.
+//
+//	cfg := db.Config(); cfg.CookieSecure = true
+func StartAppWithConfig(t *testing.T, cfg config.Config) *Server {
+	t.Helper()
+	srv, err := TryStartApp(cfg)
+	if err != nil {
+		t.Fatalf("start app: %v", err)
+	}
+	t.Cleanup(srv.Stop)
+	return srv
 }

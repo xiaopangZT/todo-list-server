@@ -17,6 +17,14 @@ export class ApiError extends Error {
   }
 }
 
+type UnauthorizedHandler = (code: string) => void
+let onUnauthorized: UnauthorizedHandler = () => {}
+
+/** Registers the single app-wide reaction to the server saying "you are not logged in (any more)". */
+export function setUnauthorizedHandler(h: UnauthorizedHandler) {
+  onUnauthorized = h
+}
+
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export async function api<T>(method: Method, path: string, body?: unknown): Promise<T> {
@@ -36,7 +44,12 @@ export async function api<T>(method: Method, path: string, body?: unknown): Prom
     throw new ApiError(0, 'network_error', '无法连接服务器，请检查网络后重试')
   }
 
-  if (!resp.ok) throw await toApiError(resp)
+  if (!resp.ok) {
+    const err = await toApiError(resp)
+    // A wrong password on the login form is not a lost session.
+    if (err.status === 401 && err.code !== 'invalid_credentials') onUnauthorized(err.code)
+    throw err
+  }
   if (resp.status === 204) return undefined as T
   return (await resp.json()) as T
 }
@@ -63,3 +76,8 @@ export interface Health {
   status: string
 }
 export const getHealth = () => get<Health>('/api/health')
+
+export interface User {
+  id: number
+  username: string
+}

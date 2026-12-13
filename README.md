@@ -38,6 +38,15 @@ npm run build       # 类型检查 + 构建，产物写入 backend/internal/web/
 前端统一的接口层是 `frontend/src/api.ts`：所有非 GET 请求自动带 `X-Requested-With: XMLHttpRequest`（后端 CSRF 校验所需），
 错误响应被解析成 `ApiError`。没构建前端时，后端会托管一个占位页，`go test` 不依赖前端构建。
 
+## 认证
+
+- 接口：`POST /api/auth/register`、`/login`、`/logout`，`GET /api/auth/me`。注册成功即登录。
+- 用户名 3 到 32 个字符、不区分大小写唯一；密码 8 到 128 位，常见弱密码（内置列表，见 `backend/internal/auth/common_passwords.txt`）会被拒绝。密码用 Argon2id（64 MiB、2 轮）加唯一盐保存。
+- 会话在服务端（MySQL `sessions` 表，只存令牌的 SHA-256）：空闲 7 天、绝对 30 天过期；cookie `session` 为 HttpOnly、SameSite=Lax，`COOKIE_SECURE=true` 时加 Secure。
+- 登录限流：同一 IP 加同一用户名连续失败 5 次锁定 15 分钟（进程内存，重启清零）。IP 取 TCP 对端地址，不信任 `X-Forwarded-For`；以后在反向代理后部署时需要重新考虑。
+- 所有非 GET 的接口必须带 `X-Requested-With: XMLHttpRequest`，否则 403 `csrf_rejected`。
+- 日志只记录方法、路径、状态码和耗时，不记录请求体、查询串和 cookie。
+
 ## 测试
 
 唯一的自动化测试接缝是「HTTP + 真实 MySQL」：测试会用 `docker run` 起一个真实的 `mysql:8.4.13` 容器，
@@ -48,4 +57,5 @@ cd backend && go test ./...
 ```
 
 后续测试复用 `backend/internal/testenv`：`testenv.NewDatabase(t)` 建一个独立数据库，
-`testenv.StartApp(t, db)` 起应用，拿到 `URL` 和 `Client` 直接发请求。
+`testenv.StartApp(t, db)` 起应用；`srv.NewClient(t)` 得到一个带 cookie jar 的“浏览器”，
+`srv.Clock.Advance(...)` 推进应用时钟（会话过期、登录锁定都不用真实等待）。
