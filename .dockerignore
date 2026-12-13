@@ -6,3 +6,5 @@ docs
 !.env.example
 **/node_modules
 backend/**/*_test.go
+# local frontend build output: the image builds its own
+backend/internal/web/dist

@@ -11,6 +11,7 @@ import (
 
 	"todolist/internal/config"
 	"todolist/internal/db"
+	"todolist/internal/web"
 )
 
 type App struct {
@@ -37,8 +38,26 @@ func (a *App) Close() error { return a.db.Close() }
 // Handler returns the HTTP handler for the whole application.
 func (a *App) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", a.health)
+	mux.HandleFunc("GET /healthz", a.health) // infrastructure probe (Docker HEALTHCHECK)
+	mux.HandleFunc("GET /api/health", a.health)
+	// Anything else under /api is an API-level 404, never the frontend page.
+	mux.HandleFunc("/api/", apiNotFound)
+	mux.HandleFunc("/api", apiNotFound)
+	mux.Handle("/", web.Handler())
 	return mux
+}
+
+func apiNotFound(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusNotFound, "not_found", "接口不存在")
+}
+
+// writeError sends the unified error format: {"error":{"code":...,"message":...}}.
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"error": map[string]string{"code": code, "message": message},
+	})
 }
 
 func (a *App) health(w http.ResponseWriter, r *http.Request) {

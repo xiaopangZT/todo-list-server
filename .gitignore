@@ -5,3 +5,6 @@
 # build output
 /backend/bin/
 **/node_modules/
+# frontend build output embedded by the backend (keep the .gitkeep)
+/backend/internal/web/dist/*
+!/backend/internal/web/dist/.gitkeep
