@@ -245,18 +245,14 @@ func TestEmptyListIsDeletedImmediately(t *testing.T) {
 }
 
 func TestDeletingANonEmptyListNeedsConfirmationAndTakesItsTodosAlong(t *testing.T) {
-	db := testenv.NewDatabase(t)
-	srv := testenv.StartApp(t, db)
-	alice := newUser(t, srv, "alice")
+	alice := newUser(t, newApp(t), "alice")
 	work := mustCreateList(t, alice, "工作")
 	home := mustCreateList(t, alice, "家务")
-	var me userBody
-	alice.Get("/api/auth/me").JSON(&me)
-	// Todos have no HTTP API yet, so plant them directly.
+	var doomed []todoJSON
 	for _, title := range []string{"a", "b", "c"} {
-		db.Exec(t, `INSERT INTO todos (user_id, list_id, title, notes, created_at) VALUES (?, ?, ?, '', NOW())`, me.User.ID, work.ID, title)
+		doomed = append(doomed, mustCreateTodo(t, alice, work.ID, title))
 	}
-	db.Exec(t, `INSERT INTO todos (user_id, list_id, title, notes, created_at) VALUES (?, ?, 'keep me', '', NOW())`, me.User.ID, home.ID)
+	kept := mustCreateTodo(t, alice, home.ID, "keep me")
 
 	// Without confirmation: refused, with the number of todos at stake, nothing deleted.
 	r := alice.Delete(fmt.Sprintf("/api/lists/%d", work.ID))
@@ -271,7 +267,7 @@ func TestDeletingANonEmptyListNeedsConfirmationAndTakesItsTodosAlong(t *testing.
 			t.Errorf("todo_count = %d, want 3", l.TodoCount)
 		}
 	}
-	if n := db.Count(t, `SELECT COUNT(*) FROM todos WHERE list_id = ?`, work.ID); n != 3 {
+	if n := len(todosIn(t, alice, work.ID)); n != 3 {
 		t.Fatalf("unconfirmed delete removed todos (%d left)", n)
 	}
 
@@ -279,11 +275,13 @@ func TestDeletingANonEmptyListNeedsConfirmationAndTakesItsTodosAlong(t *testing.
 	if r := alice.Delete(fmt.Sprintf("/api/lists/%d?confirm=true", work.ID)); r.Status != http.StatusNoContent {
 		t.Fatalf("confirmed delete: status = %d (%s)", r.Status, r.Body)
 	}
-	if n := db.Count(t, `SELECT COUNT(*) FROM todos WHERE list_id = ?`, work.ID); n != 0 {
-		t.Errorf("%d todos survived their list", n)
+	for _, td := range doomed {
+		if r := getTodo(alice, td.ID); r.Status != http.StatusNotFound {
+			t.Errorf("todo %d survived its list (status %d)", td.ID, r.Status)
+		}
 	}
-	if n := db.Count(t, `SELECT COUNT(*) FROM todos WHERE list_id = ?`, home.ID); n != 1 {
-		t.Errorf("another list's todos were affected (%d left)", n)
+	if r := getTodo(alice, kept.ID); r.Status != http.StatusOK {
+		t.Errorf("another list's todo was affected (status %d)", r.Status)
 	}
 	if got := strings.Join(listNames(allLists(t, alice)), ","); got != "收件箱,家务" {
 		t.Errorf("lists = %s", got)
@@ -306,14 +304,11 @@ func TestGetOneList(t *testing.T) {
 // The data-isolation rule: for every endpoint that takes a list id, another
 // user's list must be indistinguishable from a list that does not exist.
 func TestOtherUsersListsLookExactlyLikeMissingOnes(t *testing.T) {
-	db := testenv.NewDatabase(t)
-	srv := testenv.StartApp(t, db)
+	srv := newApp(t)
 	alice, bob := newUser(t, srv, "alice"), newUser(t, srv, "bob")
 	secret := mustCreateList(t, alice, "alice 的秘密清单")
 	aliceInbox := allLists(t, alice)[0]
-	var me userBody
-	alice.Get("/api/auth/me").JSON(&me)
-	db.Exec(t, `INSERT INTO todos (user_id, list_id, title, notes, created_at) VALUES (?, ?, 'private', '', NOW())`, me.User.ID, secret.ID)
+	mustCreateTodo(t, alice, secret.ID, "private")
 
 	const missingID int64 = 987654
 	type call struct {
@@ -353,7 +348,7 @@ func TestOtherUsersListsLookExactlyLikeMissingOnes(t *testing.T) {
 	if got[1].TodoCount != 1 {
 		t.Fatalf("alice's todo_count = %d, want 1", got[1].TodoCount)
 	}
-	if n := db.Count(t, `SELECT COUNT(*) FROM todos WHERE list_id = ?`, secret.ID); n != 1 {
+	if n := len(todosIn(t, alice, secret.ID)); n != 1 {
 		t.Fatalf("alice's todos were deleted by bob")
 	}
 }

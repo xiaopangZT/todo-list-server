@@ -1,34 +1,29 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { ApiError } from '../api'
-import { createList, deleteList, fetchLists, renameList, type TodoList } from '../lists'
+import { createList, deleteList, renameList, type TodoList } from '../lists'
 
 function messageOf(e: unknown): string {
   return e instanceof ApiError ? e.message : '出错了，请稍后再试'
 }
 
-export default function Lists() {
-  const [lists, setLists] = useState<TodoList[] | null>(null)
+interface Props {
+  lists: TodoList[]
+  selectedId: number | null
+  onSelect: (id: number) => void
+  /** Called after any change so the parent can reload. */
+  onChanged: () => Promise<void> | void
+}
+
+export default function Lists({ lists, selectedId, onSelect, onChanged }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [newName, setNewName] = useState('')
   const [editing, setEditing] = useState<{ id: number; name: string } | null>(null)
-
-  const reload = useCallback(async () => {
-    try {
-      setLists(await fetchLists())
-    } catch (e) {
-      setError(messageOf(e))
-    }
-  }, [])
-
-  useEffect(() => {
-    void reload()
-  }, [reload])
 
   async function run(action: () => Promise<unknown>) {
     setError(null)
     try {
       await action()
-      await reload()
+      await onChanged()
       return true
     } catch (e) {
       setError(messageOf(e))
@@ -60,40 +55,40 @@ export default function Lists() {
     <section>
       <h2>我的清单</h2>
       {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
-      {lists === null ? (
-        <p>加载中…</p>
-      ) : (
-        <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '0.5rem' }}>
-          {lists.map((l) => (
-            <li key={l.id} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              {editing?.id === l.id ? (
-                <form onSubmit={onRename} style={{ display: 'flex', gap: '0.5rem' }}>
-                  <input
-                    autoFocus
-                    value={editing.name}
-                    onChange={(e) => setEditing({ id: l.id, name: e.target.value })}
-                    aria-label="新的清单名"
-                  />
-                  <button type="submit">保存</button>
-                  <button type="button" onClick={() => setEditing(null)}>取消</button>
-                </form>
-              ) : (
-                <>
-                  <span style={{ flex: 1 }}>
-                    {l.name} <small style={{ color: '#666' }}>（{l.todo_count} 条待办）</small>
-                  </span>
-                  {!l.is_inbox && (
-                    <>
-                      <button onClick={() => setEditing({ id: l.id, name: l.name })}>重命名</button>
-                      <button onClick={() => void onDelete(l)}>删除</button>
-                    </>
-                  )}
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '0.5rem' }}>
+        {lists.map((l) => (
+          <li key={l.id} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            {editing?.id === l.id ? (
+              <form onSubmit={onRename} style={{ display: 'flex', gap: '0.5rem' }}>
+                <input
+                  autoFocus
+                  value={editing.name}
+                  onChange={(e) => setEditing({ id: l.id, name: e.target.value })}
+                  aria-label="新的清单名"
+                />
+                <button type="submit">保存</button>
+                <button type="button" onClick={() => setEditing(null)}>取消</button>
+              </form>
+            ) : (
+              <>
+                <button
+                  onClick={() => onSelect(l.id)}
+                  aria-current={l.id === selectedId}
+                  style={{ flex: 1, textAlign: 'left', fontWeight: l.id === selectedId ? 700 : 400 }}
+                >
+                  {l.name} <small style={{ color: '#666' }}>（{l.todo_count}）</small>
+                </button>
+                {!l.is_inbox && (
+                  <>
+                    <button onClick={() => setEditing({ id: l.id, name: l.name })}>重命名</button>
+                    <button onClick={() => void onDelete(l)}>删除</button>
+                  </>
+                )}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
       <form onSubmit={onCreate} style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
         <input
           value={newName}

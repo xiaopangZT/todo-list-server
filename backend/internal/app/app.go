@@ -14,6 +14,7 @@ import (
 	"todolist/internal/config"
 	"todolist/internal/db"
 	"todolist/internal/lists"
+	"todolist/internal/todos"
 	"todolist/internal/web"
 )
 
@@ -24,6 +25,7 @@ type App struct {
 	now   func() time.Time
 	auth  *auth.Service
 	lists *lists.Service
+	todos *todos.Service
 }
 
 // Option customises an App; used by tests to inject a controllable clock.
@@ -54,6 +56,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, opts ...Optio
 		return nil, err
 	}
 	a.lists = lists.NewService(conn, func() time.Time { return a.now() })
+	a.todos = todos.NewService(conn, func() time.Time { return a.now() })
 	return a, nil
 }
 
@@ -73,6 +76,11 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/lists/{id}", a.requireUser(a.getList))
 	mux.HandleFunc("PUT /api/lists/{id}", a.requireUser(a.renameList))
 	mux.HandleFunc("DELETE /api/lists/{id}", a.requireUser(a.deleteList))
+	mux.HandleFunc("GET /api/lists/{id}/todos", a.requireUser(a.listTodosInList))
+	mux.HandleFunc("POST /api/lists/{id}/todos", a.requireUser(a.createTodo))
+	mux.HandleFunc("GET /api/todos/{id}", a.requireUser(a.getTodo))
+	mux.HandleFunc("PATCH /api/todos/{id}", a.requireUser(a.patchTodo))
+	mux.HandleFunc("DELETE /api/todos/{id}", a.requireUser(a.deleteTodo))
 	// Anything else under /api is an API-level 404, never the frontend page.
 	mux.HandleFunc("/api/", apiNotFound)
 	mux.HandleFunc("/api", apiNotFound)

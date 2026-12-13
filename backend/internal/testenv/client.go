@@ -133,3 +133,18 @@ func (s *Server) NewClientFromIP(t *testing.T, ip string) *Client {
 	}
 	return c
 }
+
+func (c *Client) Patch(path string, body any) *Response {
+	c.t.Helper()
+	return c.do("PATCH", path, body, true)
+}
+
+func (c *Client) PatchNoCSRF(path string, body any) *Response {
+	c.t.Helper()
+	return c.do("PATCH", path, body, false)
+}
+
+func (c *Client) DeleteNoCSRF(path string) *Response {
+	c.t.Helper()
+	return c.do("DELETE", path, nil, false)
+}

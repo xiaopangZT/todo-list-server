@@ -1,15 +1,20 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { ApiError, getHealth } from './api'
 import { useAuth } from './auth'
 import AuthForm from './pages/AuthForm'
+import { fetchLists, type TodoList } from './lists'
 import Lists from './pages/Lists'
+import Todos from './pages/Todos'
 
 type Backend = { state: 'checking' } | { state: 'ok' } | { state: 'error'; message: string }
 
 function Home() {
   const { user } = useAuth()
   const [backend, setBackend] = useState<Backend>({ state: 'checking' })
+  const [lists, setLists] = useState<TodoList[] | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
     getHealth()
@@ -21,12 +26,35 @@ function Home() {
       )
   }, [])
 
+  const reloadLists = useCallback(async () => {
+    try {
+      setLists(await fetchLists())
+      setLoadError(null)
+    } catch (e) {
+      setLoadError(e instanceof ApiError ? e.message : '加载清单失败')
+    }
+  }, [])
+
+  useEffect(() => {
+    void reloadLists()
+  }, [reloadLists])
+
+  // The selected list may have been deleted: fall back to the inbox.
+  const selected = lists?.find((l) => l.id === selectedId) ?? lists?.find((l) => l.is_inbox) ?? null
+
   return (
     <section>
-      <h1>待办清单</h1>
       <p>你好，{user?.username}。</p>
-      <Lists />
-      <p>
+      {loadError && <p role="alert" style={{ color: '#b91c1c' }}>{loadError}</p>}
+      {lists === null ? (
+        <p>加载中…</p>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(12rem, 1fr) 2fr', gap: '2rem' }}>
+          <Lists lists={lists} selectedId={selected?.id ?? null} onSelect={setSelectedId} onChanged={reloadLists} />
+          {selected && <Todos list={selected} lists={lists} onChanged={reloadLists} />}
+        </div>
+      )}
+      <p style={{ color: '#666', fontSize: '0.85rem' }}>
         后端连接：
         {backend.state === 'checking' && '检查中…'}
         {backend.state === 'ok' && '正常'}
@@ -71,7 +99,7 @@ function Header() {
 export default function App() {
   const { user } = useAuth()
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', margin: '2rem auto', maxWidth: '40rem', padding: '0 1rem' }}>
+    <main style={{ fontFamily: 'system-ui, sans-serif', margin: '2rem auto', maxWidth: '60rem', padding: '0 1rem' }}>
       {user !== undefined && <Header />}
       <Routes>
         <Route path="/" element={<RequireLogin><Home /></RequireLogin>} />
