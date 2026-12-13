@@ -47,6 +47,14 @@ npm run build       # 类型检查 + 构建，产物写入 backend/internal/web/
 - 所有非 GET 的接口必须带 `X-Requested-With: XMLHttpRequest`，否则 403 `csrf_rejected`。
 - 日志只记录方法、路径、状态码和耗时，不记录请求体、查询串和 cookie。
 
+## 清单
+
+- 注册时自动创建“收件箱”（不能重命名或删除）。`GET/POST /api/lists`、`GET/PUT/DELETE /api/lists/{id}`。
+- 清单名 1 到 50 个字符，首尾空格会被去掉，同一用户下不分大小写不能重名，不同用户可以同名。
+- 删除含待办的清单：不带确认返回 409 `list_not_empty`（说明待办数量），带 `?confirm=true` 才会连同待办一起删除。
+- 数据隔离：清单的每条查询都以当前用户为条件；别人的清单与不存在的清单返回完全相同的 404（包括别人的收件箱）。
+  `backend/integration/lists_test.go` 里的跨用户测试用“去掉 `user_id` 条件”的变异检查过确实能抓到漏洞。
+
 ## 测试
 
 唯一的自动化测试接缝是「HTTP + 真实 MySQL」：测试会用 `docker run` 起一个真实的 `mysql:8.4.13` 容器，

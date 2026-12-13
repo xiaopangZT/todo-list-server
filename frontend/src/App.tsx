@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { ApiError, getHealth } from './api'
 import { useAuth } from './auth'
 import AuthForm from './pages/AuthForm'
+import Lists from './pages/Lists'
 
 type Backend = { state: 'checking' } | { state: 'ok' } | { state: 'error'; message: string }
 
@@ -23,7 +24,8 @@ function Home() {
   return (
     <section>
       <h1>待办清单</h1>
-      <p>你好，{user?.username}。待办功能马上就来。</p>
+      <p>你好，{user?.username}。</p>
+      <Lists />
       <p>
         后端连接：
         {backend.state === 'checking' && '检查中…'}

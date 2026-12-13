@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
+
+	"todolist/internal/lists"
 )
 
 var (
@@ -78,7 +80,12 @@ func (s *Service) Register(ctx context.Context, username, password string) (User
 		return User{}, "", err
 	}
 	now := s.now()
-	res, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return User{}, "", err
+	}
+	defer tx.Rollback() // no-op after Commit
+	res, err := tx.ExecContext(ctx,
 		`INSERT INTO users (username, username_key, password_hash, created_at) VALUES (?, ?, ?, ?)`,
 		username, usernameKey(username), hash, now)
 	if err != nil {
@@ -92,8 +99,19 @@ func (s *Service) Register(ctx context.Context, username, password string) (User
 	if err != nil {
 		return User{}, "", err
 	}
-	token, err := s.createSession(ctx, id)
+	if err := lists.CreateInbox(ctx, tx, id, now); err != nil {
+		return User{}, "", err
+	}
+	token, tokenHash, err := newToken()
 	if err != nil {
+		return User{}, "", err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at) VALUES (?, ?, ?, ?)`,
+		tokenHash, id, now, now); err != nil {
+		return User{}, "", err
+	}
+	if err := tx.Commit(); err != nil {
 		return User{}, "", err
 	}
 	return User{ID: id, Username: username}, token, nil
