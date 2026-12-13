@@ -20,6 +20,8 @@ func (a *App) writeTodoError(w http.ResponseWriter, op string, err error) {
 		todoNotFound(w)
 	case errors.Is(err, todos.ErrListNotFound):
 		listNotFound(w)
+	case errors.Is(err, todos.ErrTagNotFound):
+		tagNotFound(w)
 	case errors.Is(err, todos.ErrTitleRequired):
 		writeError(w, http.StatusBadRequest, "todo_title_required", "请填写待办的标题")
 	case errors.Is(err, todos.ErrTitleTooLong):
@@ -45,9 +47,10 @@ func dueInvalid(w http.ResponseWriter) {
 }
 
 type createTodoInput struct {
-	Title string  `json:"title"`
-	Notes string  `json:"notes"`
-	DueAt *string `json:"due_at"`
+	Title  string  `json:"title"`
+	Notes  string  `json:"notes"`
+	DueAt  *string `json:"due_at"`
+	TagIDs []int64 `json:"tag_ids"`
 }
 
 func (a *App) createTodo(w http.ResponseWriter, r *http.Request, u auth.User) {
@@ -60,7 +63,7 @@ func (a *App) createTodo(w http.ResponseWriter, r *http.Request, u auth.User) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	nt := todos.NewTodo{Title: in.Title, Notes: in.Notes}
+	nt := todos.NewTodo{Title: in.Title, Notes: in.Notes, TagIDs: in.TagIDs}
 	if in.DueAt != nil {
 		due, ok := parseDue(*in.DueAt)
 		if !ok {
@@ -131,6 +134,7 @@ type patchTodoInput struct {
 	DueAt  optionalDue `json:"due_at"`
 	ListID *int64      `json:"list_id"`
 	Done   *bool       `json:"done"`
+	TagIDs *[]int64    `json:"tag_ids"`
 }
 
 func (a *App) patchTodo(w http.ResponseWriter, r *http.Request, u auth.User) {
@@ -143,7 +147,7 @@ func (a *App) patchTodo(w http.ResponseWriter, r *http.Request, u auth.User) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	p := todos.Patch{Title: in.Title, Notes: in.Notes, ListID: in.ListID, Done: in.Done, DueSet: in.DueAt.set}
+	p := todos.Patch{Title: in.Title, Notes: in.Notes, ListID: in.ListID, Done: in.Done, TagIDs: in.TagIDs, DueSet: in.DueAt.set}
 	if in.DueAt.value != nil {
 		due, ok := parseDue(*in.DueAt.value)
 		if !ok {

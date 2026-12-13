@@ -11,13 +11,14 @@ import (
 )
 
 type todoJSON struct {
-	ID        int64   `json:"id"`
-	ListID    int64   `json:"list_id"`
-	Title     string  `json:"title"`
-	Notes     string  `json:"notes"`
-	Done      bool    `json:"done"`
-	DueAt     *string `json:"due_at"`
-	CreatedAt string  `json:"created_at"`
+	ID        int64     `json:"id"`
+	ListID    int64     `json:"list_id"`
+	Title     string    `json:"title"`
+	Notes     string    `json:"notes"`
+	Done      bool      `json:"done"`
+	DueAt     *string   `json:"due_at"`
+	CreatedAt string    `json:"created_at"`
+	Tags      []tagJSON `json:"tags"`
 }
 
 type todoBody struct{ Todo todoJSON }

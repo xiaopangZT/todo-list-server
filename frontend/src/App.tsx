@@ -5,7 +5,9 @@ import { useAuth } from './auth'
 import AuthForm from './pages/AuthForm'
 import { fetchLists, type TodoList } from './lists'
 import Lists from './pages/Lists'
+import TagsPanel from './pages/TagsPanel'
 import Todos from './pages/Todos'
+import { fetchTags, type Tag } from './tags'
 
 type Backend = { state: 'checking' } | { state: 'ok' } | { state: 'error'; message: string }
 
@@ -13,6 +15,7 @@ function Home() {
   const { user } = useAuth()
   const [backend, setBackend] = useState<Backend>({ state: 'checking' })
   const [lists, setLists] = useState<TodoList[] | null>(null)
+  const [tags, setTags] = useState<Tag[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -35,9 +38,25 @@ function Home() {
     }
   }, [])
 
+  const reloadTags = useCallback(async () => {
+    try {
+      setTags(await fetchTags())
+    } catch (e) {
+      setLoadError(e instanceof ApiError ? e.message : '加载标签失败')
+    }
+  }, [])
+
   useEffect(() => {
     void reloadLists()
-  }, [reloadLists])
+    void reloadTags()
+  }, [reloadLists, reloadTags])
+
+  // Deleting or renaming a tag changes todos too: remount the todo panel to reload them.
+  const [todosVersion, setTodosVersion] = useState(0)
+  const reloadTagsAndTodos = useCallback(async () => {
+    await reloadTags()
+    setTodosVersion((v) => v + 1)
+  }, [reloadTags])
 
   // The selected list may have been deleted: fall back to the inbox.
   const selected = lists?.find((l) => l.id === selectedId) ?? lists?.find((l) => l.is_inbox) ?? null
@@ -50,8 +69,13 @@ function Home() {
         <p>加载中…</p>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(12rem, 1fr) 2fr', gap: '2rem' }}>
-          <Lists lists={lists} selectedId={selected?.id ?? null} onSelect={setSelectedId} onChanged={reloadLists} />
-          {selected && <Todos list={selected} lists={lists} onChanged={reloadLists} />}
+          <div style={{ display: 'grid', gap: '2rem', alignContent: 'start' }}>
+            <Lists lists={lists} selectedId={selected?.id ?? null} onSelect={setSelectedId} onChanged={reloadLists} />
+            <TagsPanel tags={tags} onChanged={reloadTagsAndTodos} />
+          </div>
+          {selected && (
+            <Todos key={`${selected.id}:${todosVersion}`} list={selected} lists={lists} tags={tags} onChanged={reloadLists} />
+          )}
         </div>
       )}
       <p style={{ color: '#666', fontSize: '0.85rem' }}>

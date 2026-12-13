@@ -24,6 +24,8 @@ var (
 	ErrTitleRequired = errors.New("title required")
 	ErrTitleTooLong  = errors.New("title too long")
 	ErrNotesTooLong  = errors.New("notes too long")
+	// ErrTagNotFound is the same for a tag that is missing or not the user's.
+	ErrTagNotFound = errors.New("tag not found")
 )
 
 type Todo struct {
@@ -34,6 +36,13 @@ type Todo struct {
 	Done      bool       `json:"done"`
 	DueAt     *time.Time `json:"due_at"`
 	CreatedAt time.Time  `json:"created_at"`
+	Tags      []TagRef   `json:"tags"`
+}
+
+// TagRef is the part of a tag that is embedded in a todo.
+type TagRef struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 type Service struct {
@@ -64,9 +73,10 @@ func CheckNotes(notes string) error {
 }
 
 type NewTodo struct {
-	Title string
-	Notes string
-	DueAt *time.Time
+	Title  string
+	Notes  string
+	DueAt  *time.Time
+	TagIDs []int64
 }
 
 const todoColumns = `id, list_id, title, notes, done, due_at, created_at`
@@ -84,7 +94,83 @@ func scanTodo(row scanner) (Todo, error) {
 		t.DueAt = &d
 	}
 	t.CreatedAt = t.CreatedAt.UTC()
+	t.Tags = []TagRef{}
 	return t, nil
+}
+
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// attachTags fills in Tags for the given todos with one query.
+func attachTags(ctx context.Context, q querier, userID int64, todos []Todo) error {
+	if len(todos) == 0 {
+		return nil
+	}
+	byID := make(map[int64]*Todo, len(todos))
+	args := []any{userID}
+	for i := range todos {
+		byID[todos[i].ID] = &todos[i]
+		args = append(args, todos[i].ID)
+	}
+	rows, err := q.QueryContext(ctx,
+		`SELECT tt.todo_id, g.id, g.name
+		   FROM todo_tags tt JOIN tags g ON g.id = tt.tag_id AND g.user_id = tt.user_id
+		  WHERE tt.user_id = ? AND tt.todo_id IN (`+placeholders(len(todos))+`)
+		  ORDER BY g.id`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var todoID int64
+		var ref TagRef
+		if err := rows.Scan(&todoID, &ref.ID, &ref.Name); err != nil {
+			return err
+		}
+		byID[todoID].Tags = append(byID[todoID].Tags, ref)
+	}
+	return rows.Err()
+}
+
+func placeholders(n int) string {
+	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
+}
+
+// setTags makes tagIDs exactly the todo's tag set. Every tag must belong to the user.
+func setTags(ctx context.Context, tx *sql.Tx, userID, todoID int64, tagIDs []int64) error {
+	unique := make([]int64, 0, len(tagIDs))
+	seen := map[int64]bool{}
+	for _, id := range tagIDs {
+		if !seen[id] {
+			seen[id] = true
+			unique = append(unique, id)
+		}
+	}
+	if len(unique) > 0 {
+		args := []any{userID}
+		for _, id := range unique {
+			args = append(args, id)
+		}
+		var owned int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM tags WHERE user_id = ? AND id IN (`+placeholders(len(unique))+`) FOR SHARE`, args...).Scan(&owned); err != nil {
+			return err
+		}
+		if owned != len(unique) {
+			return ErrTagNotFound
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM todo_tags WHERE todo_id = ? AND user_id = ?`, todoID, userID); err != nil {
+		return err
+	}
+	for _, id := range unique {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO todo_tags (todo_id, tag_id, user_id) VALUES (?, ?, ?)`, todoID, id, userID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Create adds a todo to one of the user's lists.
@@ -114,9 +200,15 @@ func (s *Service) Create(ctx context.Context, userID, listID int64, in NewTodo) 
 	if err != nil {
 		return Todo{}, err
 	}
+	if err := setTags(ctx, tx, userID, id, in.TagIDs); err != nil {
+		return Todo{}, err
+	}
 	t, err := scanTodo(tx.QueryRowContext(ctx,
 		`SELECT `+todoColumns+` FROM todos WHERE id = ? AND user_id = ?`, id, userID))
 	if err != nil {
+		return Todo{}, err
+	}
+	if err := withTags(ctx, tx, userID, &t); err != nil {
 		return Todo{}, err
 	}
 	return t, tx.Commit()
@@ -147,7 +239,20 @@ func (s *Service) Get(ctx context.Context, userID, id int64) (Todo, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return Todo{}, ErrNotFound
 	}
-	return t, err
+	if err != nil {
+		return Todo{}, err
+	}
+	return t, withTags(ctx, s.db, userID, &t)
+}
+
+// withTags loads the tags of a single todo.
+func withTags(ctx context.Context, q querier, userID int64, t *Todo) error {
+	one := []Todo{*t}
+	if err := attachTags(ctx, q, userID, one); err != nil {
+		return err
+	}
+	*t = one[0]
+	return nil
 }
 
 // ListInList returns the todos of one of the user's lists in creation order.
@@ -174,7 +279,11 @@ func (s *Service) ListInList(ctx context.Context, userID, listID int64) ([]Todo,
 		}
 		out = append(out, t)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return out, attachTags(ctx, s.db, userID, out)
 }
 
 // Patch describes a partial update: nil / unset fields are left unchanged.
@@ -185,6 +294,7 @@ type Patch struct {
 	DueAt  *time.Time // nil with DueSet clears the due time
 	ListID *int64
 	Done   *bool
+	TagIDs *[]int64 // nil leaves the tags alone; a pointer to an empty slice removes them all
 }
 
 // Update applies the patch atomically: either every change is made or none is.
@@ -236,6 +346,14 @@ func (s *Service) Update(ctx context.Context, userID, id int64, p Patch) (Todo, 
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE todos SET title = ?, notes = ?, done = ?, due_at = ?, list_id = ? WHERE id = ? AND user_id = ?`,
 		cur.Title, cur.Notes, cur.Done, utcOrNil(cur.DueAt), cur.ListID, id, userID); err != nil {
+		return Todo{}, err
+	}
+	if p.TagIDs != nil {
+		if err := setTags(ctx, tx, userID, id, *p.TagIDs); err != nil {
+			return Todo{}, err
+		}
+	}
+	if err := withTags(ctx, tx, userID, &cur); err != nil {
 		return Todo{}, err
 	}
 	return cur, tx.Commit()

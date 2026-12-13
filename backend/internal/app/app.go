@@ -14,6 +14,7 @@ import (
 	"todolist/internal/config"
 	"todolist/internal/db"
 	"todolist/internal/lists"
+	"todolist/internal/tags"
 	"todolist/internal/todos"
 	"todolist/internal/web"
 )
@@ -26,6 +27,7 @@ type App struct {
 	auth  *auth.Service
 	lists *lists.Service
 	todos *todos.Service
+	tags  *tags.Service
 }
 
 // Option customises an App; used by tests to inject a controllable clock.
@@ -57,6 +59,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, opts ...Optio
 	}
 	a.lists = lists.NewService(conn, func() time.Time { return a.now() })
 	a.todos = todos.NewService(conn, func() time.Time { return a.now() })
+	a.tags = tags.NewService(conn, func() time.Time { return a.now() })
 	return a, nil
 }
 
@@ -78,6 +81,10 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/lists/{id}", a.requireUser(a.deleteList))
 	mux.HandleFunc("GET /api/lists/{id}/todos", a.requireUser(a.listTodosInList))
 	mux.HandleFunc("POST /api/lists/{id}/todos", a.requireUser(a.createTodo))
+	mux.HandleFunc("GET /api/tags", a.requireUser(a.listTags))
+	mux.HandleFunc("POST /api/tags", a.requireUser(a.createTag))
+	mux.HandleFunc("PUT /api/tags/{id}", a.requireUser(a.renameTag))
+	mux.HandleFunc("DELETE /api/tags/{id}", a.requireUser(a.deleteTag))
 	mux.HandleFunc("GET /api/todos/{id}", a.requireUser(a.getTodo))
 	mux.HandleFunc("PATCH /api/todos/{id}", a.requireUser(a.patchTodo))
 	mux.HandleFunc("DELETE /api/todos/{id}", a.requireUser(a.deleteTodo))
