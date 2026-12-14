@@ -8,3 +8,4 @@ docs
 backend/**/*_test.go
 # local frontend build output: the image builds its own
 backend/internal/web/dist
+backups

@@ -15,7 +15,7 @@ curl http://localhost:8080/healthz    # {"status":"ok"}
 - 所有配置来自环境变量（见 `.env.example`）；`.env` 已被 git 忽略，镜像里不含任何秘密。
 - MySQL 的 3306 不映射到宿主机，只有 `app` 容器能访问；应用用只对 `DB_NAME` 有权限的 `DB_USER` 连接，不用 root。
 - 数据在命名卷 `todolist_db-data` 里。重建应用容器（`docker compose up -d --build --force-recreate app`）数据不丢；
-  `docker compose down -v` 会删除数据卷，慎用。
+  **`docker compose down -v` 会删除数据卷，也就是删除全部用户数据，且无法撤销。** 执行前先备份（见下文）。不带 `-v` 的 `docker compose down` 是安全的。
 - 启动时应用会等 MySQL 健康（并带重试），然后自动应用内嵌的迁移；重复启动不会重复执行。
 
 ## 前端开发
@@ -86,6 +86,31 @@ printf '%s\n' '新密码' | docker compose exec -T app server reset-password 用
 ```
 
   用户不存在会报错并退出码非 0；新密码要过密码规则；重置后该用户的所有旧会话立刻失效。
+
+## 备份、恢复与搬服务器
+
+备份是基于 `mysqldump` 的逻辑备份，两个脚本都在仓库的 `scripts/` 下，在拉起 Compose 的那个目录里运行，数据库容器要在运行。
+
+```bash
+scripts/backup.sh                       # 写到 backups/todolist-<时间>.sql.gz
+scripts/backup.sh /path/to/file.sql.gz  # 或指定位置
+scripts/restore.sh /path/to/file.sql.gz # 恢复到运行中的数据库
+```
+
+- 备份用 `--single-transaction`，不用停应用；文件是 gzip，并且校验过 `mysqldump` 的结尾标记，不会把一份写到一半的备份当成成功。备份里有密码哈希，文件权限是 600，`backups/` 已被 git 忽略；请自行把备份拷到别的机器上。
+- 恢复会先停应用、导入、再启动应用。数据库里已经有用户时，脚本**拒绝**恢复，以免覆盖现有数据；确定要覆盖时加 `--force`。
+- 重置用户密码（忘记密码）见上面的“账号管理”一节。
+
+**搬到新服务器的完整步骤**
+
+1. 在旧服务器上：`scripts/backup.sh /tmp/todolist.sql.gz`，把这个文件拷到新服务器（`scp` 等）。
+2. 在新服务器上：安装 Docker 与 Compose，拿到这份代码，`cp .env.example .env`，把所有 `CHANGE_ME` 换成**新的**密码（数据库密码不必和旧服务器一样，备份里不含它）；用 HTTPS 时设 `COOKIE_SECURE=true`。
+3. `docker compose up -d --build`，等 `curl http://localhost:8080/healthz` 返回 ok。
+4. `scripts/restore.sh /path/to/todolist.sql.gz`，等应用重新启动，然后用旧账号登录检查数据。
+5. 确认无误后再停掉旧服务器。旧服务器上的数据卷在你确认前不要执行 `down -v`。
+
+这套流程在全新目录里完整演练过，步骤、结果和安全检查记录在 `docs/ops-drill.md`，一键复现用 `scripts/drill.sh`。
+浏览器里的手工验收清单在 `docs/manual-acceptance.md`。
 
 ## 测试
 
