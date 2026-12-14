@@ -12,6 +12,16 @@ A multi-user todo list website: Go backend, React/TypeScript/Vite frontend, MySQ
 - Settings page: font size, change password, delete account.
 - Strict per-user data isolation, backup/restore scripts and a documented migration drill.
 
+## Screenshots
+
+Dark theme shown; the UI follows the system light/dark setting.
+
+| Log in | Todos |
+|---|---|
+| ![Log in page](docs/screenshots/login.webp) | ![Todo list with lists, tags and filters in the sidebar](docs/screenshots/todos.webp) |
+
+![Settings page: font size, change password, delete account](docs/screenshots/settings.webp)
+
 ## Getting started
 
 Requires Docker and Docker Compose.

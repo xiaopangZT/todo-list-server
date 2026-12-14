@@ -4,6 +4,16 @@
 
 多用户待办清单网站（Go 后端 + React/TypeScript/Vite 前端 + MySQL 8.4）。前端构建产物嵌进后端程序，与接口同源托管。规格见 `docs/spec-todo-list.md`。
 
+## 界面截图
+
+下图为深色主题，界面会跟随系统的浅色/深色设置。
+
+| 登录 | 待办 |
+|---|---|
+| ![登录页](docs/screenshots/login.webp) | ![待办页：左侧是清单、标签，中间是待办列表和过滤条件](docs/screenshots/todos.webp) |
+
+![设置页：字号、修改密码、注销账号](docs/screenshots/settings.webp)
+
 ## 拉起
 
 需要 Docker 与 Docker Compose。
