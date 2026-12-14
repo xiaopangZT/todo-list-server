@@ -85,6 +85,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/tags", a.requireUser(a.createTag))
 	mux.HandleFunc("PUT /api/tags/{id}", a.requireUser(a.renameTag))
 	mux.HandleFunc("DELETE /api/tags/{id}", a.requireUser(a.deleteTag))
+	mux.HandleFunc("GET /api/todos", a.requireUser(a.listTodos))
 	mux.HandleFunc("GET /api/todos/{id}", a.requireUser(a.getTodo))
 	mux.HandleFunc("PATCH /api/todos/{id}", a.requireUser(a.patchTodo))
 	mux.HandleFunc("DELETE /api/todos/{id}", a.requireUser(a.deleteTodo))

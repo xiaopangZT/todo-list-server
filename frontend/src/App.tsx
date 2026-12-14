@@ -8,6 +8,7 @@ import Lists from './pages/Lists'
 import TagsPanel from './pages/TagsPanel'
 import Todos from './pages/Todos'
 import { fetchTags, type Tag } from './tags'
+import type { DoneFilter } from './todos'
 
 type Backend = { state: 'checking' } | { state: 'ok' } | { state: 'error'; message: string }
 
@@ -16,7 +17,9 @@ function Home() {
   const [backend, setBackend] = useState<Backend>({ state: 'checking' })
   const [lists, setLists] = useState<TodoList[] | null>(null)
   const [tags, setTags] = useState<Tag[]>([])
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [selectedId, setSelectedId] = useState<number | 'all' | null>(null)
+  const [tagFilter, setTagFilter] = useState<number | null>(null)
+  const [doneFilter, setDoneFilter] = useState<DoneFilter>('all')
   const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -59,7 +62,10 @@ function Home() {
   }, [reloadTags])
 
   // The selected list may have been deleted: fall back to the inbox.
-  const selected = lists?.find((l) => l.id === selectedId) ?? lists?.find((l) => l.is_inbox) ?? null
+  const selected: TodoList | 'all' | null =
+    selectedId === 'all' ? 'all' : (lists?.find((l) => l.id === selectedId) ?? lists?.find((l) => l.is_inbox) ?? null)
+  // The filtered tag may have been deleted: stop filtering by it.
+  const activeTagId = tags.some((tg) => tg.id === tagFilter) ? tagFilter : null
 
   return (
     <section>
@@ -70,11 +76,21 @@ function Home() {
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(12rem, 1fr) 2fr', gap: '2rem' }}>
           <div style={{ display: 'grid', gap: '2rem', alignContent: 'start' }}>
-            <Lists lists={lists} selectedId={selected?.id ?? null} onSelect={setSelectedId} onChanged={reloadLists} />
+            <Lists lists={lists} selectedId={selected === 'all' ? 'all' : (selected?.id ?? null)} onSelect={setSelectedId} onChanged={reloadLists} />
             <TagsPanel tags={tags} onChanged={reloadTagsAndTodos} />
           </div>
           {selected && (
-            <Todos key={`${selected.id}:${todosVersion}`} list={selected} lists={lists} tags={tags} onChanged={reloadLists} />
+            <Todos
+              key={todosVersion}
+              list={selected === 'all' ? null : selected}
+              lists={lists}
+              tags={tags}
+              tagId={activeTagId}
+              done={doneFilter}
+              onTagChange={setTagFilter}
+              onDoneChange={setDoneFilter}
+              onChanged={reloadLists}
+            />
           )}
         </div>
       )}

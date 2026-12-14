@@ -8,8 +8,9 @@ function messageOf(e: unknown): string {
 
 interface Props {
   lists: TodoList[]
-  selectedId: number | null
-  onSelect: (id: number) => void
+  /** A list id, or 'all' for the todos of every list */
+  selectedId: number | 'all' | null
+  onSelect: (id: number | 'all') => void
   /** Called after any change so the parent can reload. */
   onChanged: () => Promise<void> | void
 }
@@ -56,6 +57,15 @@ export default function Lists({ lists, selectedId, onSelect, onChanged }: Props)
       <h2>我的清单</h2>
       {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
       <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '0.5rem' }}>
+        <li>
+          <button
+            onClick={() => onSelect('all')}
+            aria-current={selectedId === 'all'}
+            style={{ width: '100%', textAlign: 'left', fontWeight: selectedId === 'all' ? 700 : 400 }}
+          >
+            全部清单
+          </button>
+        </li>
         {lists.map((l) => (
           <li key={l.id} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             {editing?.id === l.id ? (

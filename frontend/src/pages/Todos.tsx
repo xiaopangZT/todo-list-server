@@ -1,18 +1,23 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../api'
-import { formatDue, fromLocalInputValue, toLocalInputValue } from '../datetime'
+import { dueStatus, formatDue, fromLocalInputValue, toLocalInputValue } from '../datetime'
 import type { TodoList } from '../lists'
 import type { Tag } from '../tags'
-import { createTodo, deleteTodo, fetchTodos, updateTodo, type Todo } from '../todos'
+import { createTodo, deleteTodo, fetchTodos, updateTodo, type DoneFilter, type Todo } from '../todos'
 
 function messageOf(e: unknown): string {
   return e instanceof ApiError ? e.message : '出错了，请稍后再试'
 }
 
 interface Props {
-  list: TodoList
+  /** The list being shown, or null for the todos of every list */
+  list: TodoList | null
   lists: TodoList[]
   tags: Tag[]
+  tagId: number | null
+  done: DoneFilter
+  onTagChange: (id: number | null) => void
+  onDoneChange: (done: DoneFilter) => void
   onChanged: () => Promise<void> | void
 }
 
@@ -74,27 +79,57 @@ function EditForm({ draft, lists, tags, onChange, onSave, onCancel }: {
   )
 }
 
-export default function Todos({ list, lists, tags, onChanged }: Props) {
+function DueBadge({ todo }: { todo: Todo }) {
+  const status = dueStatus(todo.due_at, todo.done)
+  if (!status) return null
+  const overdue = status === 'overdue'
+  return (
+    <strong
+      data-testid={overdue ? 'badge-overdue' : 'badge-today'}
+      style={{
+        marginLeft: '0.5rem',
+        padding: '0 0.4rem',
+        borderRadius: '0.25rem',
+        fontSize: '0.8rem',
+        color: '#fff',
+        background: overdue ? '#b91c1c' : '#d97706',
+      }}
+    >
+      {overdue ? '已逾期' : '今天截止'}
+    </strong>
+  )
+}
+
+export default function Todos({ list, lists, tags, tagId, done, onTagChange, onDoneChange, onChanged }: Props) {
+  const listId = list?.id ?? null
+  const defaultListId = list?.id ?? lists.find((l) => l.is_inbox)?.id ?? lists[0]?.id ?? 0
   const [todos, setTodos] = useState<Todo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [newDraft, setNewDraft] = useState<Draft>({ title: '', notes: '', due: '', listId: list.id, tagIds: [] })
+  const [newDraft, setNewDraft] = useState<Draft>({ title: '', notes: '', due: '', listId: defaultListId, tagIds: [] })
   const [editing, setEditing] = useState<{ id: number; draft: Draft } | null>(null)
+  const latest = useRef(0)
 
   const reload = useCallback(async () => {
+    const seq = ++latest.current
     try {
-      setTodos(await fetchTodos(list.id))
+      const result = await fetchTodos({ listId, tagId, done })
+      if (seq === latest.current) setTodos(result)
     } catch (e) {
-      setError(messageOf(e))
+      if (seq === latest.current) setError(messageOf(e))
     }
-  }, [list.id])
+  }, [listId, tagId, done])
 
   useEffect(() => {
-    setTodos(null)
     setError(null)
-    setEditing(null)
-    setNewDraft({ title: '', notes: '', due: '', listId: list.id, tagIds: [] })
     void reload()
-  }, [list.id, reload])
+  }, [reload])
+
+  useEffect(() => {
+    setEditing(null)
+    setNewDraft({ title: '', notes: '', due: '', listId: defaultListId, tagIds: [] })
+  }, [defaultListId])
+
+  const filtered = listId !== null || tagId !== null || done !== 'all'
 
   async function run(action: () => Promise<unknown>) {
     setError(null)
@@ -111,14 +146,14 @@ export default function Todos({ list, lists, tags, onChanged }: Props) {
   async function onCreate(e: FormEvent) {
     e.preventDefault()
     const ok = await run(() =>
-      createTodo(list.id, {
+      createTodo(newDraft.listId, {
         title: newDraft.title,
         notes: newDraft.notes,
         due_at: fromLocalInputValue(newDraft.due),
         tag_ids: newDraft.tagIds,
       }),
     )
-    if (ok) setNewDraft({ title: '', notes: '', due: '', listId: list.id, tagIds: [] })
+    if (ok) setNewDraft({ title: '', notes: '', due: '', listId: newDraft.listId, tagIds: [] })
   }
 
   async function onSave(e: FormEvent) {
@@ -139,10 +174,31 @@ export default function Todos({ list, lists, tags, onChanged }: Props) {
 
   return (
     <section>
-      <h2>{list.name}</h2>
+      <h2>{list ? list.name : '全部清单'}</h2>
+      <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+        <label>
+          标签{' '}
+          <select aria-label="按标签过滤" value={tagId ?? ''} onChange={(e) => onTagChange(e.target.value === '' ? null : Number(e.target.value))}>
+            <option value="">全部标签</option>
+            {tags.map((tg) => <option key={tg.id} value={tg.id}>{tg.name}</option>)}
+          </select>
+        </label>
+        <label>
+          状态{' '}
+          <select aria-label="按完成状态过滤" value={done} onChange={(e) => onDoneChange(e.target.value as DoneFilter)}>
+            <option value="all">全部</option>
+            <option value="open">未完成</option>
+            <option value="done">已完成</option>
+          </select>
+        </label>
+      </div>
       {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
       {todos === null ? (
         <p>加载中…</p>
+      ) : todos.length === 0 ? (
+        <p data-testid="empty-state" style={{ color: '#666' }}>
+          {filtered ? '没有符合当前过滤条件的待办。换个条件试试，或者在下面添加一条。' : '还没有任何待办，在下面添加第一条吧。'}
+        </p>
       ) : (
         <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '0.75rem' }}>
           {todos.map((t) => (
@@ -170,7 +226,7 @@ export default function Todos({ list, lists, tags, onChanged }: Props) {
                     {t.tags.length > 0 && (
                       <div>{t.tags.map((tg) => <span key={tg.id} style={{ marginRight: '0.5rem', color: '#2563eb' }}>🏷 {tg.name}</span>)}</div>
                     )}
-                    {t.due_at && <small style={{ color: '#666' }}>截止：{formatDue(t.due_at)}</small>}
+                    {t.due_at && <><small style={{ color: '#666' }}>截止：{formatDue(t.due_at)}</small><DueBadge todo={t} /></>}
                   </div>
                   <button
                     onClick={() =>
@@ -216,6 +272,12 @@ export default function Todos({ list, lists, tags, onChanged }: Props) {
           onChange={(e) => setNewDraft({ ...newDraft, notes: e.target.value })}
           rows={2}
         />
+        <label>
+          所属清单{' '}
+          <select value={newDraft.listId} onChange={(e) => setNewDraft({ ...newDraft, listId: Number(e.target.value) })}>
+            {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </label>
         <label>
           截止时刻（可选）{' '}
           <input type="datetime-local" value={newDraft.due} onChange={(e) => setNewDraft({ ...newDraft, due: e.target.value })} />

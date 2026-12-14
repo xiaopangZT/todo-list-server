@@ -18,3 +18,18 @@ export function fromLocalInputValue(value: string): string | null {
 export function formatDue(iso: string): string {
   return new Date(iso).toLocaleString()
 }
+
+export type DueStatus = 'overdue' | 'today' | null
+
+/**
+ * "Overdue" (past the due time, not done) and "due today" (same calendar day as
+ * now) are judged in the browser's current time zone. Done todos get no marker.
+ */
+export function dueStatus(dueAt: string | null, done: boolean, now: Date = new Date()): DueStatus {
+  if (!dueAt || done) return null
+  const due = new Date(dueAt)
+  if (due.getTime() < now.getTime()) return 'overdue'
+  const sameDay =
+    due.getFullYear() === now.getFullYear() && due.getMonth() === now.getMonth() && due.getDate() === now.getDate()
+  return sameDay ? 'today' : null
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"todolist/internal/auth"
@@ -89,6 +90,53 @@ func (a *App) listTodosInList(w http.ResponseWriter, r *http.Request, u auth.Use
 	ts, err := a.todos.ListInList(r.Context(), u.ID, listID)
 	if err != nil {
 		a.writeTodoError(w, "list todos", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"todos": ts})
+}
+
+// queryID reads an optional numeric id from the query string. A present but
+// unparsable id is reported with ok == false, which callers treat as "not found",
+// exactly like an id that does not exist.
+func queryID(r *http.Request, key string) (id *int64, ok bool) {
+	q := r.URL.Query()
+	if !q.Has(key) {
+		return nil, true
+	}
+	n, err := strconv.ParseInt(q.Get(key), 10, 64)
+	if err != nil || n <= 0 {
+		return nil, false
+	}
+	return &n, true
+}
+
+// listTodos serves GET /api/todos: all of the user's todos, optionally filtered
+// by list_id, tag_id and done (true or false; omitted or "all" means both).
+func (a *App) listTodos(w http.ResponseWriter, r *http.Request, u auth.User) {
+	var f todos.Filter
+	var ok bool
+	if f.ListID, ok = queryID(r, "list_id"); !ok {
+		listNotFound(w)
+		return
+	}
+	if f.TagID, ok = queryID(r, "tag_id"); !ok {
+		tagNotFound(w)
+		return
+	}
+	if q := r.URL.Query(); q.Has("done") {
+		switch q.Get("done") {
+		case "all":
+		case "true", "false":
+			done := q.Get("done") == "true"
+			f.Done = &done
+		default:
+			writeError(w, http.StatusBadRequest, "filter_invalid", "done 只能是 true、false 或 all")
+			return
+		}
+	}
+	ts, err := a.todos.List(r.Context(), u.ID, f)
+	if err != nil {
+		a.writeTodoError(w, "filter todos", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"todos": ts})

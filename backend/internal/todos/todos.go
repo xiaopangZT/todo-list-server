@@ -286,6 +286,69 @@ func (s *Service) ListInList(ctx context.Context, userID, listID int64) ([]Todo,
 	return out, attachTags(ctx, s.db, userID, out)
 }
 
+// Filter narrows down List. Nil fields do not filter.
+type Filter struct {
+	ListID *int64
+	TagID  *int64
+	Done   *bool
+}
+
+// List returns the user's todos across all lists that match every filter that
+// is set, ordered by due time (earliest first, undated last; ties by id so the
+// order is stable). A list or tag that is missing or not the user's is
+// reported as ErrListNotFound / ErrTagNotFound, never as an empty result.
+func (s *Service) List(ctx context.Context, userID int64, f Filter) ([]Todo, error) {
+	query := `SELECT ` + todoColumns + ` FROM todos WHERE user_id = ?`
+	args := []any{userID}
+	if f.ListID != nil {
+		var id int64
+		err := s.db.QueryRowContext(ctx, `SELECT id FROM lists WHERE id = ? AND user_id = ?`, *f.ListID, userID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrListNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		query += ` AND list_id = ?`
+		args = append(args, *f.ListID)
+	}
+	if f.TagID != nil {
+		var id int64
+		err := s.db.QueryRowContext(ctx, `SELECT id FROM tags WHERE id = ? AND user_id = ?`, *f.TagID, userID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrTagNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		query += ` AND EXISTS (SELECT 1 FROM todo_tags tt WHERE tt.todo_id = todos.id AND tt.user_id = todos.user_id AND tt.tag_id = ?)`
+		args = append(args, *f.TagID)
+	}
+	if f.Done != nil {
+		query += ` AND done = ?`
+		args = append(args, *f.Done)
+	}
+	query += ` ORDER BY due_at IS NULL, due_at ASC, id ASC`
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Todo{}
+	for rows.Next() {
+		t, err := scanTodo(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return out, attachTags(ctx, s.db, userID, out)
+}
+
 // Patch describes a partial update: nil / unset fields are left unchanged.
 type Patch struct {
 	Title  *string
