@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { ApiError, getHealth } from './api'
 import { useAuth } from './auth'
+import Account from './pages/Account'
 import AuthForm from './pages/AuthForm'
 import { fetchLists, type TodoList } from './lists'
 import Lists from './pages/Lists'
@@ -129,6 +130,7 @@ function Header() {
       {user && (
         <span>
           当前用户：<span data-testid="current-user">{user.username}</span>{' '}
+          <Link to="/account">账号设置</Link>{' '}
           <button onClick={() => void logout()}>登出</button>
         </span>
       )}
@@ -143,6 +145,7 @@ export default function App() {
       {user !== undefined && <Header />}
       <Routes>
         <Route path="/" element={<RequireLogin><Home /></RequireLogin>} />
+        <Route path="/account" element={<RequireLogin><Account /></RequireLogin>} />
         <Route path="/login" element={<AuthForm mode="login" />} />
         <Route path="/register" element={<AuthForm mode="register" />} />
         <Route path="*" element={<NotFound />} />

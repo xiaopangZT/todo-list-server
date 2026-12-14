@@ -148,3 +148,15 @@ func (c *Client) DeleteNoCSRF(path string) *Response {
 	c.t.Helper()
 	return c.do("DELETE", path, nil, false)
 }
+
+// DeleteWithBody is a DELETE request that carries a JSON body.
+func (c *Client) DeleteWithBody(path string, body any) *Response {
+	c.t.Helper()
+	return c.do("DELETE", path, body, true)
+}
+
+// DeleteWithBodyNoCSRF is DeleteWithBody without the CSRF header.
+func (c *Client) DeleteWithBodyNoCSRF(path string, body any) *Response {
+	c.t.Helper()
+	return c.do("DELETE", path, body, false)
+}

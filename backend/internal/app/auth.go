@@ -177,3 +177,62 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 func (a *App) me(w http.ResponseWriter, r *http.Request, u auth.User) {
 	writeJSON(w, http.StatusOK, map[string]any{"user": u})
 }
+
+func wrongPassword(w http.ResponseWriter) {
+	// 403, not 401: the frontend treats 401 as "your session is gone".
+	writeError(w, http.StatusForbidden, "current_password_wrong", "当前密码不正确")
+}
+
+// writeAccountError maps account-management errors; other errors are server errors.
+func (a *App) writeAccountError(w http.ResponseWriter, op string, err error) {
+	var pe *auth.PolicyError
+	switch {
+	case errors.Is(err, auth.ErrWrongPassword):
+		wrongPassword(w)
+	case errors.As(err, &pe):
+		writeError(w, http.StatusBadRequest, pe.Code, pe.Message)
+	case errors.Is(err, auth.ErrUnauthenticated):
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "请先登录")
+	default:
+		a.serverError(w, op, err)
+	}
+}
+
+type changePasswordInput struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
+}
+
+func (a *App) changePassword(w http.ResponseWriter, r *http.Request, u auth.User) {
+	var in changePasswordInput
+	if !readJSON(w, r, &in) {
+		return
+	}
+	c, err := r.Cookie(sessionCookie) // present: requireUser just resolved it
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "请先登录")
+		return
+	}
+	if err := a.auth.ChangePassword(r.Context(), u.ID, c.Value, in.CurrentPassword, in.NewPassword); err != nil {
+		a.writeAccountError(w, "change password", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type deleteAccountInput struct {
+	Password string `json:"password"`
+}
+
+func (a *App) deleteAccount(w http.ResponseWriter, r *http.Request, u auth.User) {
+	var in deleteAccountInput
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if err := a.auth.DeleteAccount(r.Context(), u.ID, in.Password); err != nil {
+		a.writeAccountError(w, "delete account", err)
+		return
+	}
+	a.clearSessionCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}

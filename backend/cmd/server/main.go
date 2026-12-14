@@ -27,6 +27,9 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	if len(os.Args) > 1 { // administration subcommand instead of the web server
+		return app.RunAdmin(context.Background(), cfg, os.Args[1:], os.Stdin, os.Stdout)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 

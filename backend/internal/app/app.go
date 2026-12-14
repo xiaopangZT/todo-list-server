@@ -74,6 +74,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/login", a.api(a.login))
 	mux.HandleFunc("POST /api/auth/logout", a.api(a.logout))
 	mux.HandleFunc("GET /api/auth/me", a.requireUser(a.me))
+	mux.HandleFunc("DELETE /api/auth/me", a.requireUser(a.deleteAccount))
+	mux.HandleFunc("POST /api/auth/password", a.requireUser(a.changePassword))
 	mux.HandleFunc("GET /api/lists", a.requireUser(a.listLists))
 	mux.HandleFunc("POST /api/lists", a.requireUser(a.createList))
 	mux.HandleFunc("GET /api/lists/{id}", a.requireUser(a.getList))

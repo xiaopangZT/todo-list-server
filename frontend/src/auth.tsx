@@ -9,11 +9,14 @@ interface AuthState {
   login: (username: string, password: string) => Promise<void>
   register: (username: string, password: string) => Promise<void>
   logout: () => Promise<void>
+  /** Call after the server deleted the account: ends the local session and says why. */
+  accountDeleted: () => void
 }
 
 const AuthContext = createContext<AuthState | null>(null)
 
 const EXPIRED_NOTICE = '登录已过期，请重新登录'
+const DELETED_NOTICE = '账号及其全部数据已注销'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null | undefined>(undefined)
@@ -52,7 +55,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const value = useMemo(() => ({ user, notice, login, register, logout }), [user, notice, login, register, logout])
+  const accountDeleted = useCallback(() => {
+    setNotice(DELETED_NOTICE)
+    setUser(null)
+  }, [])
+
+  const value = useMemo(
+    () => ({ user, notice, login, register, logout, accountDeleted }),
+    [user, notice, login, register, logout, accountDeleted],
+  )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

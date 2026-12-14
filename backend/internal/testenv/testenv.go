@@ -277,3 +277,26 @@ func StartAppWithConfig(t *testing.T, cfg config.Config) *Server {
 	t.Cleanup(srv.Stop)
 	return srv
 }
+
+// Count runs a "SELECT COUNT(*) ..." query directly against this database as
+// root. Tests use it only to check what the HTTP interface cannot show, such as
+// that no rows of a deleted account are left behind.
+func (d Database) Count(t *testing.T, query string, args ...any) int {
+	t.Helper()
+	cfg := mysql.NewConfig()
+	cfg.User = "root"
+	cfg.Passwd = rootPassword
+	cfg.Net = "tcp"
+	cfg.Addr = "127.0.0.1:" + hostPort
+	cfg.DBName = d.Name
+	db, err := sql.Open("mysql", cfg.FormatDSN())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var n int
+	if err := db.QueryRow(query, args...).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return n
+}

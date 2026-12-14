@@ -211,3 +211,107 @@ const (
 	IdleTimeout     = 7 * 24 * time.Hour
 	AbsoluteTimeout = 30 * 24 * time.Hour
 )
+
+var (
+	// ErrWrongPassword means the current password was missing or incorrect.
+	ErrWrongPassword = errors.New("wrong password")
+	ErrUserNotFound  = errors.New("user not found")
+)
+
+// ChangePassword sets a new password after checking the current one, and ends
+// every session of the user except the one identified by keepToken.
+func (s *Service) ChangePassword(ctx context.Context, userID int64, keepToken, current, next string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	username, err := s.verifyCurrentPassword(ctx, tx, userID, current)
+	if err != nil {
+		return err
+	}
+	if err := ValidatePassword(username, next); err != nil {
+		return err
+	}
+	hash, err := HashPassword(next)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, userID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?`, userID, hashToken(keepToken)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// DeleteAccount removes the user after checking the password. The foreign keys
+// cascade to the user's sessions, lists, todos, tags and todo-tag links.
+func (s *Service) DeleteAccount(ctx context.Context, userID int64, password string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := s.verifyCurrentPassword(ctx, tx, userID, password); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// verifyCurrentPassword locks the user row and checks the password against it;
+// it returns the username.
+func (s *Service) verifyCurrentPassword(ctx context.Context, tx *sql.Tx, userID int64, password string) (string, error) {
+	var username, hash string
+	err := tx.QueryRowContext(ctx, `SELECT username, password_hash FROM users WHERE id = ? FOR UPDATE`, userID).
+		Scan(&username, &hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrUnauthenticated
+	}
+	if err != nil {
+		return "", err
+	}
+	if password == "" || !VerifyPassword(password, hash) {
+		return "", ErrWrongPassword
+	}
+	return username, nil
+}
+
+// ResetPassword is the administrator's recovery path: it sets a new password
+// for the named user and ends all of their sessions.
+func (s *Service) ResetPassword(ctx context.Context, username, next string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var id int64
+	var canonical string
+	err = tx.QueryRowContext(ctx, `SELECT id, username FROM users WHERE username_key = ? FOR UPDATE`, usernameKey(username)).
+		Scan(&id, &canonical)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrUserNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if err := ValidatePassword(canonical, next); err != nil {
+		return err
+	}
+	hash, err := HashPassword(next)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
