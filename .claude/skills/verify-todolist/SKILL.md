@@ -40,14 +40,15 @@ $V/doctor.sh $R         # read-only; exit 0 = worth driving
 
 Checks: both containers running under this run's project, the port is published by this project's app container, MySQL is **not** published on the host, `/healthz` ok, real frontend served, unauthenticated `/api/auth/me` is 401, app runs non-root. Run it first whenever anything looks off. FAIL on the state file means the run was torn down.
 
-Browser availability is **not** covered by doctor. This repo is often worked on from WSL with no browser reachable from Linux: the `chrome-devtools` MCP then fails with "Target closed", and `claude-in-chrome` lists no connected browsers. If so, say plainly that UI journeys could not be driven; do not substitute the API and call the UI verified, and do not install or download a browser without the user's OK.
+Browser availability is **not** covered by doctor. On WSL with no Linux browser the `chrome-devtools` MCP fails with "Target closed" and `claude-in-chrome` lists no browsers. What does work there is the Windows Chrome: `scripts/shot.sh` opens a page in it (headless, throw-away profile, closed afterwards), optionally logged in as a baseline user, at a chosen font-size step and light/dark scheme, and saves a PNG; `EVAL='<js>' RELOAD=1` also runs JS and reloads first (this is how the font-size buttons were clicked and their persistence checked). It looks and can run JS, but it is not a full driver: real click journeys still need an MCP browser. If no browser works at all, say plainly that UI journeys could not be driven; do not substitute the API and call the UI verified, and do not install or download a browser without the user's OK.
 
 ## Drive
 
 ### Browser (chrome-devtools MCP: `new_page`, `take_snapshot`, `fill`, `click`, `handle_dialog`, `take_screenshot`)
 
+- Screenshot-only fallback on WSL: `$V/shot.sh $R alice $EVIDENCE/home.png / 1 light` (args: run, user or `anon`, output, path, font step 0-5, `light`|`dark`, width, height).
 - Open with `new_page url=$URL isolatedContext=verify-$R` so cookies never mix with the user's browser or another run.
-- Always `take_snapshot` first and act by the **accessible name** in it (uids change per snapshot). Stable names in this app: login/register fields are labelled `用户名（3 到 32 个字符）` and `密码`; buttons `登录`, `注册`, `登出`; header link `账号设置`; list sidebar buttons `全部清单` and each list name; the filter selects are `按标签过滤` and `按完成状态过滤`; create form fields `新待办的标题`, `备注`, `新清单的名字`, `新标签的名字`; per-todo checkbox `完成：<标题>`.
+- Always `take_snapshot` first and act by the **accessible name** in it (uids change per snapshot). Stable names in this app: login/register fields are labelled `用户名（3 到 32 个字符）` and `密码`; buttons `登录`, `注册`, `登出`; header link `设置` (route `/settings`); font-size buttons live on the settings page: `减小字号` / `增大字号` (middle button resets, shows the percentage); sidebar button `添加任务` opens the add dialog, whose title field is `新待办的标题` and submit button `添加`; list sidebar buttons `全部清单` and each list name; the filter selects are `按标签过滤` and `按完成状态过滤`; dialog fields `新待办的标题`, `备注`; sidebar fields `新清单的名字`, `新标签的名字`; icon buttons `编辑`, `删除`, `重命名` (aria-label); per-todo checkbox `完成：<标题>`.
 - The app uses native `window.confirm` for deletes (todo, list, tag) and for account deletion: the click blocks until you call `handle_dialog action=accept|dismiss`. Read the dialog text as evidence.
 - Overdue/today badges render as text `已逾期` / `今天截止` next to `截止：…` (`data-testid="badge-overdue"` / `"badge-today"`).
 

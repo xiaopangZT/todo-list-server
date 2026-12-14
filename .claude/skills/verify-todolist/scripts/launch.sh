@@ -39,6 +39,7 @@ if ! docker compose up -d --build > "$evidence/launch.log" 2>&1; then
   tail -n 20 "$evidence/launch.log" >&2
   echo "launch failed; cleaning up" >&2
   docker compose down -v --remove-orphans >/dev/null 2>&1 || true
+  cd / && rm -rf "$root"
   exit 1
 fi
 

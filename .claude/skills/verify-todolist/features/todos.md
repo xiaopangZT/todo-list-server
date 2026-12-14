@@ -13,14 +13,15 @@ A user adds todos to a list with a title, optional notes, optional due time and 
 
 ## How to get to it (user POV)
 
-- Main panel to the right of the sidebar: the todo list, and the form under it (`新待办的标题`, `备注`, `所属清单`, `截止时刻（可选）`, tag checkboxes, `添加待办`).
+- Sidebar button `添加任务` opens a modal dialog (heading `添加任务`) with `新待办的标题`, `备注`, `所属清单`, `截止时刻（可选）`, tag checkboxes, buttons `添加` and `取消` (also `关闭`, Esc, or a click on the backdrop).
+- The todo list in the middle panel scrolls inside the panel; the header and filters stay put.
 - Per-todo `编辑`, `删除`, and the checkbox `完成：<标题>`.
 
 ## Driving it with browser and api.sh
 
 Preconditions: baseline `alice` logged in; her `收件箱` is selected in the sidebar.
 
-- **[UI] Create.** Fill `新待办的标题` = `买牛奶 🥛`, `备注` = `要全脂的`, a `截止时刻（可选）` of tomorrow, click `添加待办`. The new row shows the title, notes, `截止：<local time>`.
+- **[UI] Create.** Click `添加任务`; `handle` nothing: it is a `<dialog>`, not `confirm()`. In the dialog fill `新待办的标题` = `买牛奶 🥛`, `备注` = `要全脂的`, a `截止时刻（可选）` of tomorrow, click `添加`. The dialog closes and the new row shows the title, notes, `截止：<local time>`.
 - **[UI] Done.** Tick `完成：买牛奶 🥛`: the title is struck through; untick restores it.
 - **[UI] Edit/move.** Click `编辑`, change `所属清单` to `工作 💼`, click `保存`; the row leaves `收件箱` and appears under `工作 💼`.
 - **[UI] Delete.** Click `删除`, dialog text `确定删除待办“买牛奶 🥛”吗？删除后无法恢复。`, `handle_dialog accept`; the row is gone.
@@ -30,5 +31,6 @@ Preconditions: baseline `alice` logged in; her `收件箱` is selected in the si
 ## Gotchas
 
 - Rows for done todos stay in the list; use the status filter (see filter-sort-overdue) to hide them.
-- The form's `所属清单` defaults to the selected list, or the inbox under `全部清单`.
+- The dialog's `所属清单` defaults to the selected list, or the inbox under `全部清单`.
+- Filling React inputs through plain JS needs the native value setter plus an `input` event; the MCP `fill` does this for you.
 - `datetime-local` inputs are awkward to fill via accessibility tools: `fill` with `2030-01-02T10:00` format.

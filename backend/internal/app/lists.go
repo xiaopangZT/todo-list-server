@@ -31,7 +31,7 @@ func (a *App) writeListError(w http.ResponseWriter, op string, err error) {
 	case errors.Is(err, lists.ErrNameTaken):
 		writeError(w, http.StatusConflict, "list_name_taken", "已经有同名的清单了，请换一个名字")
 	case errors.Is(err, lists.ErrInboxLocked):
-		writeError(w, http.StatusConflict, "inbox_protected", "收件箱不能重命名或删除")
+		writeError(w, http.StatusConflict, "inbox_protected", "收件箱不能删除")
 	case errors.As(err, &notEmpty):
 		writeError(w, http.StatusConflict, "list_not_empty",
 			"这个清单里还有 "+strconv.Itoa(notEmpty.TodoCount)+" 条待办，删除清单会把它们一并删除，需要确认")

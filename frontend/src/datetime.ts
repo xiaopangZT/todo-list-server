@@ -16,7 +16,7 @@ export function fromLocalInputValue(value: string): string | null {
 }
 
 export function formatDue(iso: string): string {
-  return new Date(iso).toLocaleString()
+  return new Date(iso).toLocaleString([], { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 export type DueStatus = 'overdue' | 'today' | null

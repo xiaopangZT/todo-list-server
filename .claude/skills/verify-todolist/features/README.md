@@ -35,4 +35,4 @@ Each feature file starts with an H1 and one paragraph describing user-visible be
 - [Todos](./todos.md): create, edit, complete, move, delete, length limits, due time.
 - [Tags](./tags.md): create, rename, delete, attach to todos.
 - [Filter, sort, overdue marks](./filter-sort-overdue.md): list/tag/status filters, due-time order, overdue and today badges, empty states, cross-user ids.
-- [Account settings](./account.md): change password, delete account, admin password reset.
+- [Settings and account](./account.md): font size, change password, delete account, admin password reset.

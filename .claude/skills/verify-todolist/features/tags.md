@@ -12,14 +12,14 @@ A user labels todos with tags that work across lists. Tag names are unique per u
 ## How to get to it (user POV)
 
 - Sidebar section `我的标签`: field `新标签的名字` + `新建标签`; per-tag `重命名`, `删除`.
-- Tag checkboxes in the todo create/edit forms; todos show `🏷 <name>`.
+- Tag checkboxes in the todo create/edit forms; todos show the tag names as small pills.
 
 ## Driving it with browser and api.sh
 
 Preconditions: baseline `alice` logged in; `紧急 🔥` exists on `写周报 📝`.
 
-- **[UI] Create + attach.** Fill `新标签的名字` = `家务`, click `新建标签`. Click `编辑` on a todo, tick `家务`, `保存`: the row shows `🏷 家务`.
-- **[UI] Rename.** Click `重命名` next to `紧急 🔥`, fill `新的标签名` = `加急`, `保存`: `写周报 📝` now shows `🏷 加急` after the page refreshes its todos.
+- **[UI] Create + attach.** Fill `新标签的名字` = `家务`, click `新建标签`. Click `编辑` on a todo, tick `家务`, `保存`: the row shows a `家务` pill.
+- **[UI] Rename.** Click `重命名` next to `紧急 🔥`, fill `新的标签名` = `加急`, `保存`: `写周报 📝` now shows a `加急` pill after the page refreshes its todos.
 - **[UI] Delete.** Click `删除` next to `加急`; dialog contains `待办本身会保留`; accept. The tag is gone from the sidebar and the row `写周报 📝` still exists without it.
 - **[API]** `POST /api/tags '{"name":"紧急 🔥"}'` again → 409 duplicate; `PATCH /api/todos/<id> '{"tag_ids":[]}'` removes all tags; `{"tag_ids":[<bob's tag id>]}` as alice → 404 `not_found`.
 - **Proof.** `GET /api/todos` before/after shows `tags` changing while the todo ids persist; DB peek `SELECT COUNT(*) FROM todo_tags` drops after a tag delete while `todos` count is unchanged.

@@ -1,3 +1,4 @@
+import { Folder, Inbox, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { ApiError } from '../api'
 import { createList, deleteList, renameList, type TodoList } from '../lists'
@@ -54,52 +55,49 @@ export default function Lists({ lists, selectedId, onSelect, onChanged }: Props)
 
   return (
     <section>
-      <h2>我的清单</h2>
-      {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
-      <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '0.5rem' }}>
-        <li>
-          <button
-            onClick={() => onSelect('all')}
-            aria-current={selectedId === 'all'}
-            style={{ width: '100%', textAlign: 'left', fontWeight: selectedId === 'all' ? 700 : 400 }}
-          >
-            全部清单
+      <div className="section-head"><h2>我的清单</h2></div>
+      {error && <p role="alert" className="msg-error" style={{ marginBottom: '0.5rem' }}>{error}</p>}
+      <ul className="nav">
+        <li className="nav-row">
+          <button className="nav-item" onClick={() => onSelect('all')} aria-current={selectedId === 'all'}>
+            <Layers size={16} />
+            <span className="nav-name">全部清单</span>
           </button>
         </li>
         {lists.map((l) => (
-          <li key={l.id} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <li key={l.id} className="nav-row">
             {editing?.id === l.id ? (
-              <form onSubmit={onRename} style={{ display: 'flex', gap: '0.5rem' }}>
+              <form onSubmit={onRename} className="rename-form">
                 <input
                   autoFocus
                   value={editing.name}
                   onChange={(e) => setEditing({ id: l.id, name: e.target.value })}
                   aria-label="新的清单名"
                 />
-                <button type="submit">保存</button>
-                <button type="button" onClick={() => setEditing(null)}>取消</button>
+                <button type="submit" className="btn btn-primary">保存</button>
+                <button type="button" className="btn" onClick={() => setEditing(null)}>取消</button>
               </form>
             ) : (
               <>
-                <button
-                  onClick={() => onSelect(l.id)}
-                  aria-current={l.id === selectedId}
-                  style={{ flex: 1, textAlign: 'left', fontWeight: l.id === selectedId ? 700 : 400 }}
-                >
-                  {l.name} <small style={{ color: '#666' }}>（{l.todo_count}）</small>
+                <button className="nav-item" onClick={() => onSelect(l.id)} aria-current={l.id === selectedId}>
+                  {l.is_inbox ? <Inbox size={16} /> : <Folder size={16} />}
+                  <span className="nav-name">{l.name}</span>
+                  <span className="count">{l.todo_count}</span>
+                </button>
+                <button className="btn btn-ghost btn-icon" aria-label="重命名" title="重命名" onClick={() => setEditing({ id: l.id, name: l.name })}>
+                  <Pencil size={15} />
                 </button>
                 {!l.is_inbox && (
-                  <>
-                    <button onClick={() => setEditing({ id: l.id, name: l.name })}>重命名</button>
-                    <button onClick={() => void onDelete(l)}>删除</button>
-                  </>
+                  <button className="btn btn-ghost btn-icon is-danger" aria-label="删除" title="删除" onClick={() => void onDelete(l)}>
+                    <Trash2 size={15} />
+                  </button>
                 )}
               </>
             )}
           </li>
         ))}
       </ul>
-      <form onSubmit={onCreate} style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
+      <form onSubmit={onCreate} className="add-form">
         <input
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
@@ -107,7 +105,7 @@ export default function Lists({ lists, selectedId, onSelect, onChanged }: Props)
           aria-label="新清单的名字"
           required
         />
-        <button type="submit">新建清单</button>
+        <button type="submit" className="btn"><Plus size={15} />新建清单</button>
       </form>
     </section>
   )

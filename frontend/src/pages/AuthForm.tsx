@@ -36,35 +36,24 @@ export default function AuthForm({ mode }: Props) {
   }
 
   return (
-    <section>
-      <h1>{t.title}</h1>
-      {mode === 'login' && notice && <p role="status" style={{ color: '#b45309' }}>{notice}</p>}
-      <form onSubmit={onSubmit} style={{ display: 'grid', gap: '0.75rem' }}>
-        <label>
-          用户名（3 到 32 个字符）
-          <input
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoComplete="username"
-            required
-            style={{ display: 'block', width: '100%' }}
-          />
-        </label>
-        <label>
-          密码{mode === 'register' && '（至少 8 位）'}
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete={t.autocomplete}
-            required
-            style={{ display: 'block', width: '100%' }}
-          />
-        </label>
-        {error && <p role="alert" style={{ color: '#b91c1c', margin: 0 }}>{error}</p>}
-        <button type="submit" disabled={busy}>{busy ? '请稍候…' : t.submit}</button>
-      </form>
-      <p><Link to={t.otherTo}>{t.other}</Link></p>
+    <section className="page-narrow">
+      <div className="panel">
+        <h1>{t.title}</h1>
+        {mode === 'login' && notice && <p role="status" className="msg-notice">{notice}</p>}
+        <form onSubmit={onSubmit} className="stack">
+          <label className="field">
+            用户名（3 到 32 个字符）
+            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
+          </label>
+          <label className="field">
+            密码{mode === 'register' && '（至少 8 位）'}
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={t.autocomplete} required />
+          </label>
+          {error && <p role="alert" className="msg-error">{error}</p>}
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? '请稍候…' : t.submit}</button>
+        </form>
+        <p><Link to={t.otherTo}>{t.other}</Link></p>
+      </div>
     </section>
   )
 }

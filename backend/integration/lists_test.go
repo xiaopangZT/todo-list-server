@@ -213,18 +213,50 @@ func TestRenameRulesMatchCreateRules(t *testing.T) {
 	}
 }
 
-func TestInboxCannotBeRenamedOrDeleted(t *testing.T) {
+func TestInboxCannotBeDeleted(t *testing.T) {
 	alice := newUser(t, newApp(t), "alice")
 	inbox := allLists(t, alice)[0]
 
-	if r := renameList(t, alice, inbox.ID, "别的名字"); r.Status != http.StatusConflict || r.ErrorCode() != "inbox_protected" {
-		t.Errorf("rename inbox: status = %d code = %q", r.Status, r.ErrorCode())
-	}
 	if r := alice.Delete(fmt.Sprintf("/api/lists/%d?confirm=true", inbox.ID)); r.Status != http.StatusConflict || r.ErrorCode() != "inbox_protected" {
 		t.Errorf("delete inbox: status = %d code = %q", r.Status, r.ErrorCode())
 	}
 	if got := allLists(t, alice); len(got) != 1 || got[0].Name != "收件箱" {
 		t.Fatalf("inbox was changed: %+v", got)
+	}
+}
+
+func TestInboxCanBeRenamedAndStaysTheInbox(t *testing.T) {
+	srv := newApp(t)
+	alice, bob := newUser(t, srv, "alice"), newUser(t, srv, "bob")
+	inbox := allLists(t, alice)[0]
+	mustCreateList(t, alice, "Work")
+	mustCreateTodo(t, alice, inbox.ID, "keep me")
+
+	r := renameList(t, alice, inbox.ID, "  我的待办 ✨ ")
+
+	if r.Status != http.StatusOK {
+		t.Fatalf("rename inbox: status = %d (%s)", r.Status, r.Body)
+	}
+	got := allLists(t, alice)
+	if got[0].ID != inbox.ID || got[0].Name != "我的待办 ✨" || !got[0].IsInbox || got[0].TodoCount != 1 {
+		t.Fatalf("lists after renaming the inbox = %+v", got)
+	}
+	// It is still protected from deletion, and its new name is subject to the usual uniqueness rule.
+	if r := alice.Delete(fmt.Sprintf("/api/lists/%d?confirm=true", inbox.ID)); r.Status != http.StatusConflict || r.ErrorCode() != "inbox_protected" {
+		t.Errorf("delete renamed inbox: status = %d code = %q", r.Status, r.ErrorCode())
+	}
+	if r := renameList(t, alice, inbox.ID, "work"); r.Status != http.StatusConflict || r.ErrorCode() != "list_name_taken" {
+		t.Errorf("rename inbox onto another list's name: status = %d code = %q", r.Status, r.ErrorCode())
+	}
+	if r := createList(t, alice, "我的待办 ✨"); r.Status != http.StatusConflict || r.ErrorCode() != "list_name_taken" {
+		t.Errorf("create a list named like the renamed inbox: status = %d code = %q", r.Status, r.ErrorCode())
+	}
+	// The old name is free again, and other users are untouched.
+	if r := createList(t, alice, "收件箱"); r.Status != http.StatusCreated {
+		t.Errorf("create a list with the old inbox name: status = %d (%s)", r.Status, r.Body)
+	}
+	if b := allLists(t, bob)[0]; b.Name != "收件箱" || !b.IsInbox {
+		t.Errorf("bob's inbox changed: %+v", b)
 	}
 }
 

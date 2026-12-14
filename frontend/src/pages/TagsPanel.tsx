@@ -1,3 +1,4 @@
+import { Pencil, Plus, Tag as TagIcon, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { ApiError } from '../api'
 import { createTag, deleteTag, renameTag, type Tag } from '../tags'
@@ -47,34 +48,38 @@ export default function TagsPanel({ tags, onChanged }: Props) {
 
   return (
     <section>
-      <h2>我的标签</h2>
-      {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
-      {tags.length === 0 && <p style={{ color: '#666' }}>还没有标签。</p>}
-      <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '0.5rem' }}>
+      <div className="section-head"><h2>我的标签</h2></div>
+      {error && <p role="alert" className="msg-error" style={{ marginBottom: '0.5rem' }}>{error}</p>}
+      {tags.length === 0 && <p className="muted" style={{ padding: '0 0.75rem' }}>还没有标签。在下面输入名字，新建第一个。</p>}
+      <ul className="nav">
         {tags.map((tg) => (
-          <li key={tg.id} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <li key={tg.id} className="nav-row">
             {editing?.id === tg.id ? (
-              <form onSubmit={onRename} style={{ display: 'flex', gap: '0.5rem' }}>
+              <form onSubmit={onRename} className="rename-form">
                 <input
                   autoFocus
                   value={editing.name}
                   onChange={(e) => setEditing({ id: tg.id, name: e.target.value })}
                   aria-label="新的标签名"
                 />
-                <button type="submit">保存</button>
-                <button type="button" onClick={() => setEditing(null)}>取消</button>
+                <button type="submit" className="btn btn-primary">保存</button>
+                <button type="button" className="btn" onClick={() => setEditing(null)}>取消</button>
               </form>
             ) : (
               <>
-                <span style={{ flex: 1 }}>🏷 {tg.name}</span>
-                <button onClick={() => setEditing({ id: tg.id, name: tg.name })}>重命名</button>
-                <button onClick={() => void onDelete(tg)}>删除</button>
+                <span className="nav-tag"><TagIcon size={15} />{tg.name}</span>
+                <button className="btn btn-ghost btn-icon" aria-label="重命名" title="重命名" onClick={() => setEditing({ id: tg.id, name: tg.name })}>
+                  <Pencil size={15} />
+                </button>
+                <button className="btn btn-ghost btn-icon is-danger" aria-label="删除" title="删除" onClick={() => void onDelete(tg)}>
+                  <Trash2 size={15} />
+                </button>
               </>
             )}
           </li>
         ))}
       </ul>
-      <form onSubmit={onCreate} style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
+      <form onSubmit={onCreate} className="add-form">
         <input
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
@@ -82,7 +87,7 @@ export default function TagsPanel({ tags, onChanged }: Props) {
           aria-label="新标签的名字"
           required
         />
-        <button type="submit">新建标签</button>
+        <button type="submit" className="btn"><Plus size={15} />新建标签</button>
       </form>
     </section>
   )

@@ -1,9 +1,11 @@
+import { CalendarClock, CircleAlert, ListChecks, ListFilter, Pencil, Sun, Tag as TagIcon, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../api'
 import { dueStatus, formatDue, fromLocalInputValue, toLocalInputValue } from '../datetime'
 import type { TodoList } from '../lists'
 import type { Tag } from '../tags'
-import { createTodo, deleteTodo, fetchTodos, updateTodo, type DoneFilter, type Todo } from '../todos'
+import { deleteTodo, fetchTodos, updateTodo, type DoneFilter, type Todo } from '../todos'
+import { TodoFields, type Draft } from './todoForm'
 
 function messageOf(e: unknown): string {
   return e instanceof ApiError ? e.message : '出错了，请稍后再试'
@@ -21,33 +23,6 @@ interface Props {
   onChanged: () => Promise<void> | void
 }
 
-interface Draft {
-  title: string
-  notes: string
-  due: string // value of <input type="datetime-local">, '' = none
-  listId: number
-  tagIds: number[]
-}
-
-function TagPicker({ tags, selected, onChange }: { tags: Tag[]; selected: number[]; onChange: (ids: number[]) => void }) {
-  if (tags.length === 0) return null
-  return (
-    <fieldset style={{ border: 'none', padding: 0, display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-      <legend>标签</legend>
-      {tags.map((tg) => (
-        <label key={tg.id}>
-          <input
-            type="checkbox"
-            checked={selected.includes(tg.id)}
-            onChange={(e) => onChange(e.target.checked ? [...selected, tg.id] : selected.filter((id) => id !== tg.id))}
-          />{' '}
-          {tg.name}
-        </label>
-      ))}
-    </fieldset>
-  )
-}
-
 function EditForm({ draft, lists, tags, onChange, onSave, onCancel }: {
   draft: Draft
   lists: TodoList[]
@@ -57,23 +32,11 @@ function EditForm({ draft, lists, tags, onChange, onSave, onCancel }: {
   onCancel: () => void
 }) {
   return (
-    <form onSubmit={onSave} style={{ display: 'grid', gap: '0.5rem' }}>
-      <input aria-label="标题" value={draft.title} onChange={(e) => onChange({ ...draft, title: e.target.value })} required />
-      <textarea aria-label="备注" value={draft.notes} onChange={(e) => onChange({ ...draft, notes: e.target.value })} rows={3} />
-      <label>
-        截止时刻{' '}
-        <input type="datetime-local" value={draft.due} onChange={(e) => onChange({ ...draft, due: e.target.value })} />
-      </label>
-      <label>
-        所属清单{' '}
-        <select value={draft.listId} onChange={(e) => onChange({ ...draft, listId: Number(e.target.value) })}>
-          {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
-      </label>
-      <TagPicker tags={tags} selected={draft.tagIds} onChange={(tagIds) => onChange({ ...draft, tagIds })} />
-      <span style={{ display: 'flex', gap: '0.5rem' }}>
-        <button type="submit">保存</button>
-        <button type="button" onClick={onCancel}>取消</button>
+    <form onSubmit={onSave} className="edit-form">
+      <TodoFields draft={draft} lists={lists} tags={tags} titleLabel="标题" onChange={onChange} />
+      <span className="btn-row">
+        <button type="submit" className="btn btn-primary">保存</button>
+        <button type="button" className="btn" onClick={onCancel}>取消</button>
       </span>
     </form>
   )
@@ -84,28 +47,17 @@ function DueBadge({ todo }: { todo: Todo }) {
   if (!status) return null
   const overdue = status === 'overdue'
   return (
-    <strong
-      data-testid={overdue ? 'badge-overdue' : 'badge-today'}
-      style={{
-        marginLeft: '0.5rem',
-        padding: '0 0.4rem',
-        borderRadius: '0.25rem',
-        fontSize: '0.8rem',
-        color: '#fff',
-        background: overdue ? '#b91c1c' : '#d97706',
-      }}
-    >
+    <span data-testid={overdue ? 'badge-overdue' : 'badge-today'} className={`badge ${overdue ? 'badge-overdue' : 'badge-today'}`}>
+      {overdue ? <CircleAlert size={13} /> : <Sun size={13} />}
       {overdue ? '已逾期' : '今天截止'}
-    </strong>
+    </span>
   )
 }
 
 export default function Todos({ list, lists, tags, tagId, done, onTagChange, onDoneChange, onChanged }: Props) {
   const listId = list?.id ?? null
-  const defaultListId = list?.id ?? lists.find((l) => l.is_inbox)?.id ?? lists[0]?.id ?? 0
   const [todos, setTodos] = useState<Todo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [newDraft, setNewDraft] = useState<Draft>({ title: '', notes: '', due: '', listId: defaultListId, tagIds: [] })
   const [editing, setEditing] = useState<{ id: number; draft: Draft } | null>(null)
   const latest = useRef(0)
 
@@ -126,8 +78,7 @@ export default function Todos({ list, lists, tags, tagId, done, onTagChange, onD
 
   useEffect(() => {
     setEditing(null)
-    setNewDraft({ title: '', notes: '', due: '', listId: defaultListId, tagIds: [] })
-  }, [defaultListId])
+  }, [listId])
 
   const filtered = listId !== null || tagId !== null || done !== 'all'
 
@@ -141,19 +92,6 @@ export default function Todos({ list, lists, tags, tagId, done, onTagChange, onD
       setError(messageOf(e))
       return false
     }
-  }
-
-  async function onCreate(e: FormEvent) {
-    e.preventDefault()
-    const ok = await run(() =>
-      createTodo(newDraft.listId, {
-        title: newDraft.title,
-        notes: newDraft.notes,
-        due_at: fromLocalInputValue(newDraft.due),
-        tag_ids: newDraft.tagIds,
-      }),
-    )
-    if (ok) setNewDraft({ title: '', notes: '', due: '', listId: newDraft.listId, tagIds: [] })
   }
 
   async function onSave(e: FormEvent) {
@@ -173,118 +111,119 @@ export default function Todos({ list, lists, tags, tagId, done, onTagChange, onD
   }
 
   return (
-    <section>
-      <h2>{list ? list.name : '全部清单'}</h2>
-      <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
-        <label>
-          标签{' '}
-          <select aria-label="按标签过滤" value={tagId ?? ''} onChange={(e) => onTagChange(e.target.value === '' ? null : Number(e.target.value))}>
-            <option value="">全部标签</option>
-            {tags.map((tg) => <option key={tg.id} value={tg.id}>{tg.name}</option>)}
-          </select>
-        </label>
-        <label>
-          状态{' '}
-          <select aria-label="按完成状态过滤" value={done} onChange={(e) => onDoneChange(e.target.value as DoneFilter)}>
-            <option value="all">全部</option>
-            <option value="open">未完成</option>
-            <option value="done">已完成</option>
-          </select>
-        </label>
+    <section className="sheet">
+      <div className="sheet-head">
+        <h2>{list ? list.name : '全部清单'}</h2>
+        <div className="filters">
+          <ListFilter size={16} className="muted" aria-hidden />
+          <label className="inline">
+            标签
+            <select aria-label="按标签过滤" value={tagId ?? ''} onChange={(e) => onTagChange(e.target.value === '' ? null : Number(e.target.value))}>
+              <option value="">全部标签</option>
+              {tags.map((tg) => <option key={tg.id} value={tg.id}>{tg.name}</option>)}
+            </select>
+          </label>
+          <label className="inline">
+            状态
+            <select aria-label="按完成状态过滤" value={done} onChange={(e) => onDoneChange(e.target.value as DoneFilter)}>
+              <option value="all">全部</option>
+              <option value="open">未完成</option>
+              <option value="done">已完成</option>
+            </select>
+          </label>
+        </div>
+        {error && <p role="alert" className="msg-error">{error}</p>}
       </div>
-      {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
-      {todos === null ? (
-        <p>加载中…</p>
-      ) : todos.length === 0 ? (
-        <p data-testid="empty-state" style={{ color: '#666' }}>
-          {filtered ? '没有符合当前过滤条件的待办。换个条件试试，或者在下面添加一条。' : '还没有任何待办，在下面添加第一条吧。'}
-        </p>
-      ) : (
-        <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '0.75rem' }}>
-          {todos.map((t) => (
-            <li key={t.id}>
-              {editing?.id === t.id ? (
-                <EditForm
-                  draft={editing.draft}
-                  lists={lists}
-                  tags={tags}
-                  onChange={(draft) => setEditing({ id: t.id, draft })}
-                  onSave={onSave}
-                  onCancel={() => setEditing(null)}
-                />
-              ) : (
-                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
-                  <input
-                    type="checkbox"
-                    checked={t.done}
-                    aria-label={`完成：${t.title}`}
-                    onChange={() => void run(() => updateTodo(t.id, { done: !t.done }))}
+      <div className="sheet-scroll" tabIndex={0} aria-label="待办列表">
+        {todos === null ? (
+          <p className="empty">加载中…</p>
+        ) : todos.length === 0 ? (
+          <div data-testid="empty-state" className="empty">
+            <ListChecks size={36} strokeWidth={1.5} />
+            {filtered ? (
+              <p><strong>没有符合当前过滤条件的待办。</strong>换个条件试试，或者添加一条新任务。</p>
+            ) : (
+              <p><strong>还没有任何待办，在左侧点“添加任务”开始吧。</strong></p>
+            )}
+          </div>
+        ) : (
+          <ul className="todos">
+            {todos.map((t) => (
+              <li key={t.id} className={`todo${t.done ? ' is-done' : ''}${editing?.id === t.id ? ' is-editing' : ''}`}>
+                {editing?.id === t.id ? (
+                  <EditForm
+                    draft={editing.draft}
+                    lists={lists}
+                    tags={tags}
+                    onChange={(draft) => setEditing({ id: t.id, draft })}
+                    onSave={onSave}
+                    onCancel={() => setEditing(null)}
                   />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ textDecoration: t.done ? 'line-through' : 'none' }}>{t.title}</div>
-                    {t.notes && <div style={{ color: '#555', whiteSpace: 'pre-wrap' }}>{t.notes}</div>}
-                    {t.tags.length > 0 && (
-                      <div>{t.tags.map((tg) => <span key={tg.id} style={{ marginRight: '0.5rem', color: '#2563eb' }}>🏷 {tg.name}</span>)}</div>
-                    )}
-                    {t.due_at && <><small style={{ color: '#666' }}>截止：{formatDue(t.due_at)}</small><DueBadge todo={t} /></>}
-                  </div>
-                  <button
-                    onClick={() =>
-                      setEditing({
-                        id: t.id,
-                        draft: {
-                          title: t.title,
-                          notes: t.notes,
-                          due: toLocalInputValue(t.due_at),
-                          listId: t.list_id,
-                          tagIds: t.tags.map((tg) => tg.id),
-                        },
-                      })
-                    }
-                  >
-                    编辑
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (window.confirm(`确定删除待办“${t.title}”吗？删除后无法恢复。`)) void run(() => deleteTodo(t.id))
-                    }}
-                  >
-                    删除
-                  </button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <form onSubmit={onCreate} style={{ display: 'grid', gap: '0.5rem', marginTop: '1rem' }}>
-        <input
-          aria-label="新待办的标题"
-          placeholder="要做什么？"
-          value={newDraft.title}
-          onChange={(e) => setNewDraft({ ...newDraft, title: e.target.value })}
-          required
-        />
-        <textarea
-          aria-label="备注"
-          placeholder="备注（可选）"
-          value={newDraft.notes}
-          onChange={(e) => setNewDraft({ ...newDraft, notes: e.target.value })}
-          rows={2}
-        />
-        <label>
-          所属清单{' '}
-          <select value={newDraft.listId} onChange={(e) => setNewDraft({ ...newDraft, listId: Number(e.target.value) })}>
-            {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
-        </label>
-        <label>
-          截止时刻（可选）{' '}
-          <input type="datetime-local" value={newDraft.due} onChange={(e) => setNewDraft({ ...newDraft, due: e.target.value })} />
-        </label>
-        <TagPicker tags={tags} selected={newDraft.tagIds} onChange={(tagIds) => setNewDraft({ ...newDraft, tagIds })} />
-        <button type="submit">添加待办</button>
-      </form>
+                ) : (
+                  <>
+                    <div className="todo-check">
+                      <input
+                        type="checkbox"
+                        checked={t.done}
+                        aria-label={`完成：${t.title}`}
+                        onChange={() => void run(() => updateTodo(t.id, { done: !t.done }))}
+                      />
+                    </div>
+                    <div>
+                      <div className="todo-title">{t.title}</div>
+                      {t.notes && <div className="todo-notes">{t.notes}</div>}
+                      {t.tags.length > 0 && (
+                        <div className="todo-tags">
+                          {t.tags.map((tg) => <span key={tg.id} className="tag"><TagIcon size={12} />{tg.name}</span>)}
+                        </div>
+                      )}
+                    </div>
+                    <div className="todo-side">
+                      {t.due_at && (
+                        <>
+                          <span className="due"><CalendarClock size={14} />截止：{formatDue(t.due_at)}</span>
+                          <DueBadge todo={t} />
+                        </>
+                      )}
+                      <span className="todo-actions">
+                        <button
+                          className="btn btn-ghost btn-icon"
+                          aria-label="编辑"
+                          title="编辑"
+                          onClick={() =>
+                            setEditing({
+                              id: t.id,
+                              draft: {
+                                title: t.title,
+                                notes: t.notes,
+                                due: toLocalInputValue(t.due_at),
+                                listId: t.list_id,
+                                tagIds: t.tags.map((tg) => tg.id),
+                              },
+                            })
+                          }
+                        >
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          className="btn btn-ghost btn-icon is-danger"
+                          aria-label="删除"
+                          title="删除"
+                          onClick={() => {
+                            if (window.confirm(`确定删除待办“${t.title}”吗？删除后无法恢复。`)) void run(() => deleteTodo(t.id))
+                          }}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </span>
+                    </div>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   )
 }

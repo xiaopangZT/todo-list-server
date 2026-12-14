@@ -24,7 +24,7 @@ var (
 	// must not be able to tell them apart.
 	ErrNotFound    = errors.New("list not found")
 	ErrNameTaken   = errors.New("list name taken")
-	ErrInboxLocked = errors.New("the inbox cannot be renamed or deleted")
+	ErrInboxLocked = errors.New("the inbox cannot be deleted")
 	ErrNotEmpty    = errors.New("list still has todos")
 	ErrNameInvalid = errors.New("list name invalid")
 )
@@ -158,12 +158,9 @@ func (s *Service) Rename(ctx context.Context, userID, id int64, name string) (Li
 		return List{}, err
 	}
 	defer tx.Rollback()
-	isInbox, err := owned(ctx, tx, userID, id)
-	if err != nil {
+	// The inbox may be renamed like any list; it stays the inbox (is_inbox) and cannot be deleted.
+	if _, err := owned(ctx, tx, userID, id); err != nil {
 		return List{}, err
-	}
-	if isInbox {
-		return List{}, ErrInboxLocked
 	}
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE lists SET name = ?, name_key = ? WHERE id = ? AND user_id = ?`,
